@@ -1,0 +1,271 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
+
+namespace Aurora
+{
+    using Map = Dictionary<string, object>;
+
+    sealed class PlaybackSample
+    {
+        public static readonly string[] Keys = {
+            "time-pos","duration","pause","volume","mute","speed","seeking","paused-for-cache","eof-reached",
+            "container-fps","estimated-vf-fps","frame-drop-count","decoder-frame-drop-count","display-fps",
+            "current-vo","current-gpu-context","hwdec-current","video-dec-params","video-out-params",
+            "video-target-params/gamma","osd-dimensions","video-format","video-frame-info/interlaced",
+            "user-data/aurora-key","user-data/aurora-render","vf","glsl-shaders","avsync","track-list",
+            "aid","sid","audio-delay","sub-delay","seekable","path","vo-configured","fullscreen"
+        };
+        public Map Raw, Metrics, Action, Output, OSD;
+        public Source Input;
+        public double Pos, Duration, Rate, Speed, Hz, ObservedAt, GpuMs;
+        public int Drops, DecDrops, Frames, Epoch, Seeks, Generated, Seen, AreaW, AreaH;
+        public bool Paused, Waiting, End, HdrTarget;
+        public string Context, Hwdec;
+        public Map Filter(string label)
+        {
+            return Raw.Seq("vf").OfType<Map>().FirstOrDefault(f => f.Str("label") == label && f.Yes("enabled"));
+        }
+        public bool Interrupted { get { return Paused || Waiting || End || Pos < 0; } }
+        public int TotalDrops { get { return Drops + DecDrops; } }
+        public static bool IsHdr(Map data)
+        {
+            return new[] {"pq","hlg","st2084","smpte-st-2084"}.Contains(data.Str("gamma").ToLowerInvariant()) ||
+                data.Num("sig-peak") > 1.001 || data.Int("dolby-vision-profile") > 0 ||
+                data.Int("dovi-profile") > 0 || data.Yes("dolby-vision") || data.Int("dv-profile") > 0;
+        }
+        public static Source Decode(Map data)
+        {
+            var src = data.Obj("video-dec-params");
+            // Never feed filtered output size or color back into the source calculation.
+            return new Source {
+                Width = src.Int("w"), Height = src.Int("h"), CropWidth = src.Int("crop-w"), CropHeight = src.Int("crop-h"),
+                Par = src.Num("par") > 0 ? src.Num("par") : 1, Rotation = src.Int("rotate"),
+                Ready = src.Int("w") > 0 && src.Int("h") > 0 && src.Str("gamma").Length > 0,
+                Hdr = IsHdr(src) || data.Str("video-format").IndexOf("Dolby Vision",StringComparison.OrdinalIgnoreCase) >= 0,
+                ColorUncertain = src.Str("gamma") == "auto" && (src.Str("primaries").Contains("2020") || src.Str("colormatrix").Contains("2020")),
+                Format = src.Str("hw-pixelformat",src.Str("pixelformat")),
+                Interlaced = data.Yes("video-frame-info/interlaced"),
+                Fps = data.Num("container-fps"), Speed = data.Num("speed",1)
+            };
+        }
+        public PlaybackSample(Map d, string stats)
+        {
+            Raw=d; Input=Decode(d); Metrics=d.Obj("user-data/aurora-render"); Action=d.Obj("user-data/aurora-key");
+            Output=d.Obj("video-out-params"); OSD=d.Obj("osd-dimensions");
+            AreaW=Math.Max(0,OSD.Int("w")-OSD.Int("ml")-OSD.Int("mr"));
+            AreaH=Math.Max(0,OSD.Int("h")-OSD.Int("mt")-OSD.Int("mb"));
+            Context=d.Str("current-gpu-context",d.Str("current-vo","—")); Hwdec=d.Str("hwdec-current","no");
+            Pos=d.Num("time-pos",-1); Duration=d.Num("duration"); Speed=d.Num("speed",1);
+            Paused=d.Yes("pause"); Waiting=d.Yes("seeking") || d.Yes("paused-for-cache") || !d.Yes("vo-configured");
+            End=d.Yes("eof-reached"); Drops=d.Int("frame-drop-count"); DecDrops=d.Int("decoder-frame-drop-count");
+            Rate=d.Num("estimated-vf-fps"); Hz=d.Num("display-fps");
+            Frames=Metrics.Int("frames",-1); Epoch=Metrics.Int("epoch"); Seeks=Metrics.Int("seeks");
+            ObservedAt=Metrics.Num("at"); GpuMs=Metrics.Num("gpu_ms");
+            HdrTarget=new[] { "pq","hlg","scrgb" }.Contains(d.Str("video-target-params/gamma"));
+            if (stats != null && File.Exists(stats))
+            {
+                try
+                {
+                    using (var stream=new FileStream(stats,FileMode.Open,FileAccess.Read,FileShare.ReadWrite|FileShare.Delete))
+                    using (var text=new StreamReader(stream))
+                    {
+                        var pair=text.ReadToEnd().Split(' ');
+                        if (pair.Length == 2) { Int32.TryParse(pair[0],out Generated); Int32.TryParse(pair[1],out Seen); }
+                    }
+                }
+                catch (IOException) { /* a worker can be updating the two counters; resample on the next tick */ }
+            }
+        }
+        public static async Task<PlaybackSample> Read(Mpv m)
+        {
+            return new PlaybackSample(await m.Read(Keys), m.Stats);
+        }
+        public void Fit(Surface d)
+        {
+            if (OSD.Int("w") > 0 && OSD.Int("h") > 0) { d.ViewW=OSD.Int("w"); d.ViewH=OSD.Int("h"); }
+            if (d.Hz <= 0 && Hz > 0) d.Hz=Hz;
+        }
+        public string Size { get { return Output.Int("w") + " × " + Output.Int("h"); } }
+        public string RenderSize { get { return AreaW > 0 ? AreaW + " × " + AreaH : "待测"; } }
+        public string ExtraPasses
+        {
+            get { return (Metrics.Yes("cfl") ? " + CfL" : "") + (Metrics.Yes("ssim") ? " + SSim" : "")
+                        + (Metrics.Yes("detail") ? " + 细节" : ""); }
+        }
+        public bool Verified(Plan p)
+        {
+            if (p == null) return false;
+            Map vf = Filter("AuroraVsr");
+            Map pars = vf.Obj("params");
+            switch (p.Route)
+            {
+                case Route.Rtx:
+                    return Context == "d3d11" && vf.Str("name") == "d3d11vpp" &&
+                        (p.Scale <= 1 || pars.Str("scaling-mode") == "nvidia") &&
+                        Math.Abs(pars.Num("scale",1)-p.Scale) < .00001 &&
+                        Math.Abs(Output.Int("w") - Input.Width*p.Scale) < 2 &&
+                        Math.Abs(Output.Int("h") - Input.Height*p.Scale) < 2 &&
+                        (!p.Hdr || (pars.Yes("nvidia-true-hdr") && IsHdr(Output))) &&
+                        Filter("AuroraVfg") == null;
+                case Route.Art: return vf == null && Metrics.Str("art") == "art";
+                case Route.Light: return vf == null && Metrics.Str("art") == "light";
+                case Route.Classic: return vf == null && Metrics.Str("art") == "classic";
+                case Route.Film: return vf == null && Metrics.Yes("film");
+                case Route.Detail: return vf == null && Metrics.Yes("detail");
+                case Route.Motion: return vf == null && Filter("AuroraVfg").Str("name") == "vapoursynth" &&
+                        Context == "winvk" && Generated > 0 && Math.Abs(Rate - Input.Fps*p.Multiplier) < Math.Max(1,Rate*.05);
+                default: return vf == null && Filter("AuroraVfg") == null && !Raw.Seq("glsl-shaders").Any();
+            }
+        }
+
+        public string Outcome(Plan p)
+        {
+            if (p == null) return "正在检测";
+            if (!Verified(p)) return "待核验 · " + p.Name;
+            if (p.Route == Route.Rtx)
+                return p.Name + "  " + Size + "  (" + (Output.Num("w") / Input.Width).ToString("0.###") + "×)" + ExtraPasses;
+            if (p.Shader) return p.Name + "  2× 中间层" + ExtraPasses;
+            if (p.Route == Route.Motion) return p.Name + (PrivateImport.CommunityBridge ? "  非重复中间帧 " : "  已生成 ") + Generated + " / " + Seen;
+            return p.Name;
+        }
+    }
+
+    static class Renderer
+    {
+        public static string Preferred(Engine engine, Probe info, Preferences o)
+        {
+            if (engine == Engine.Neural) return "d3d11";
+            if (info.Basic) return "basic";
+            if (info.Vulkan && ((o.Motion > 0 && info.Motion && engine == Engine.Aurora) ||
+                o.Scene == Scene.Anime || o.Scene == Scene.Classic || o.Scene == Scene.Film ||
+                (o.Scene == Scene.Auto && (!info.Vsr || !o.Rtx)))) return "vulkan";
+            return info.D3D ? "d3d11" : "vulkan";
+        }
+        public static string ApiFor(Plan p, Probe info, string current)
+        {
+            if (p.Route == Route.Rtx || p.Route == Route.Neural) return "d3d11";
+            if (p.Route == Route.Motion || (p.Shader && info.Vulkan)) return "vulkan";
+            return current;
+        }
+        public static string[] Shaders(Plan p)
+        {
+            string name = p.Route == Route.Art ? "ArtCNN_C4F32" : p.Route == Route.Classic ? "ArtCNN_C4F32_DS" :
+                p.Route == Route.Light ? "ArtCNN_C4F16" : p.Route == Route.Film ? "FSRCNNX_x2_16-0-4-1" : "";
+            var files = name != "" ? new[] { name,"CfL_Prediction","SSimDownscaler" } :
+                p.Route == Route.Detail || p.AddDetail ? new[] { "Detail" } : new string[0];
+            return files.Select(f => Path.Combine(Files.Shaders, f + ".glsl")).ToArray();
+        }
+        public static string Vpp(Plan p)
+        {
+            if (p.Route != Route.Rtx) throw new ArgumentException("Unexpected route");
+            return "@AuroraVsr:d3d11vpp=scale=" + Json.Format(p.Scale) +
+                (p.Scale > 1 ? ":scaling-mode=nvidia" : "") + (p.Hdr ? ":nvidia-true-hdr=yes" : ":format=nv12");
+        }
+        public static string Motion(int rate)
+        {
+            if (rate != 2 && rate != 4) throw new ArgumentException("Unexpected frame multiplier");
+            string path = Path.Combine(Files.Assets,"motion.vpy").Replace('\\','/');
+            if (!File.Exists(path) || !PrivateImport.VfgReady) throw new IOException("补帧模块缺失");
+            return "@AuroraVfg:vapoursynth=file=%" + Files.Utf8.GetByteCount(path) + "%" + path
+                + ":buffered-frames=4:concurrent-frames=2:user-data=" + rate;
+        }
+        public static async Task Clear(Mpv m)
+        {
+            // The --no-config process has no third-party filters to preserve.
+            await m.Set("glsl-shaders",new string[0]);
+            await m.Command("vf","clr","");
+            if (File.Exists(m.Stats)) File.Delete(m.Stats);
+        }
+        public static async Task Apply(Mpv m, Plan p)
+        {
+            if (m.Engine == Engine.Neural || m.Api == "basic") return;
+            await Clear(m);
+            if (p.Route == Route.Rtx)
+            {
+                if (m.Api != "d3d11") throw new IOException("RTX VSR 需要 D3D11");
+                await m.Command("vf","add",Vpp(p));
+            }
+            if (p.Route == Route.Motion)
+            {
+                if (m.Api != "vulkan") throw new IOException("VFG 需要 Vulkan");
+                await m.Command("vf","pre",Motion(p.Multiplier));
+            }
+            var shaders = Shaders(p);
+            if (shaders.Length != 0)
+            {
+                if (!shaders.All(File.Exists)) throw new IOException("着色器文件缺失，请重新解压完整播放器");
+                await m.Set("glsl-shaders",shaders);
+            }
+        }
+    }
+
+    // Fresh GPU pass measurements are sampled independently of source, filter and display fps.
+    // They describe mpv rendering, not the monitor's scanout.
+    sealed class RateMeter
+    {
+        PlaybackSample previous;
+        public double Fps { get; private set; }
+        public void Reset() { previous=null; Fps=0; }
+        public void Add(PlaybackSample s)
+        {
+            if (s.Interrupted || s.Frames < 0) { Reset(); return; }
+            if (previous == null || s.Epoch != previous.Epoch || s.Seeks != previous.Seeks ||
+                s.Speed != previous.Speed || s.Frames < previous.Frames) { previous=s; Fps=0; return; }
+            double dt = s.ObservedAt - previous.ObservedAt;
+            if (dt < 1.2) return;
+            Fps = dt > 3.8 ? 0 : (s.Frames-previous.Frames)/dt;
+            previous=s;
+        }
+    }
+
+    sealed class Health
+    {
+        public double Time, Position, Speed, Expected, OutputFps;
+        public int Drops, Generates, Seeks;
+        public bool Interrupted, Focused, Interpolating;
+    }
+    enum Fault { None, Overload, Stalled }
+    sealed class Guard
+    {
+        Health start;
+        double warmUntil, lastGood;
+        int bad;
+        public int DropDelta;
+        public double Progress;
+        public void Reset(double now) { start=null; warmUntil=now+2.5; bad=0; lastGood=now; DropDelta=0; Progress=0; }
+        public Fault Sample(Health current)
+        {
+            if (current.Interrupted || !current.Focused || current.Position < 0 || current.Speed <= 0)
+            {
+                Reset(current.Time);
+                return Fault.None;
+            }
+            if (current.Time < warmUntil) return Fault.None;
+            if (start == null) { start=current; lastGood=current.Time; return Fault.None; }
+            double elapsed=current.Time-start.Time;
+            double advanced=current.Position-start.Position;
+            if (current.Seeks != start.Seeks || current.Speed != start.Speed || current.Drops < start.Drops ||
+                elapsed > 4 || advanced < -.01 || advanced > elapsed*current.Speed+1)
+            { Reset(current.Time); return Fault.None; }
+            if (elapsed < 1.9) return Fault.None;
+            if (!current.Interpolating || current.Generates > start.Generates) lastGood=current.Time;
+            bool stuck=current.Interpolating && current.Time-lastGood >= 6;
+            DropDelta=current.Drops-start.Drops;
+            Progress=advanced/(elapsed*current.Speed);
+            bool losing=DropDelta >= Math.Max(4,elapsed*current.Expected*.05);
+            bool slow=Progress < .85;
+            bool sparse=current.OutputFps > 0 && current.Expected > 0 && current.OutputFps < current.Expected*.77 &&
+                        (Progress < .94 || DropDelta >= 2);
+            bad=losing || slow || sparse ? bad+1 : 0;
+            start=current;
+            if (stuck) return Fault.Stalled;
+            if (bad>=2) return Fault.Overload;
+            return Fault.None;
+        }
+    }
+}

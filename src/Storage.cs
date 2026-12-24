@@ -1,0 +1,216 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Security.Cryptography;
+using System.Text;
+using System.Web.Script.Serialization;
+
+namespace Aurora
+{
+    using Map = Dictionary<string,object>;
+    static class Json
+    {
+        public static readonly CultureInfo Invariant = CultureInfo.InvariantCulture;
+        public static JavaScriptSerializer New() { return new JavaScriptSerializer { MaxJsonLength = 32 * 1024 * 1024, RecursionLimit = 60 }; }
+        public static string Encode(object o) { return New().Serialize(o); }
+        public static T Decode<T>(string s) { return New().Deserialize<T>(s); }
+        public static object Value(this Map map, string key)
+        {
+            object result;
+            return map != null && map.TryGetValue(key, out result) ? result : null;
+        }
+        public static Map Obj(this Map map, string key) { return map.Value(key) as Map; }
+        public static IEnumerable<object> Seq(this Map map, string key)
+        {
+            var list = map.Value(key) as System.Collections.IList;
+            return list == null ? Enumerable.Empty<object>() : list.Cast<object>();
+        }
+        public static string Str(this Map map, string key, string fallback = "")
+        {
+            var value = map.Value(key);
+            return value == null ? fallback : Convert.ToString(value, Invariant);
+        }
+        public static double Num(this Map map, string key, double fallback = 0)
+        {
+            double result;
+            return Double.TryParse(map.Str(key), NumberStyles.Float, Invariant, out result)
+                && !Double.IsNaN(result) && !Double.IsInfinity(result) ? result : fallback;
+        }
+        public static int Int(this Map map, string key, int fallback = 0) { return (int)map.Num(key, fallback); }
+        public static bool Yes(this Map map, string key)
+        {
+            string v = map.Str(key);
+            return v == "yes" || v == "1" || String.Equals(v, "true", StringComparison.OrdinalIgnoreCase);
+        }
+        public static string Format(double n) { return n.ToString("0.######", Invariant); }
+    }
+
+    static class Files
+    {
+        public static readonly Encoding Utf8 = new UTF8Encoding(false);
+        public static readonly string Base = Path.GetFullPath(AppDomain.CurrentDomain.BaseDirectory);
+        public static readonly string Assets = Path.Combine(Base, "assets");
+        public static readonly string Shaders = Path.Combine(Assets, "shaders");
+        public static readonly string Data = Path.Combine(Base, "data");
+        public static readonly string Runtime = Path.Combine(Base, "runtime");
+        public static readonly string Private = Path.Combine(Runtime, "private");
+        public static readonly string Config = Path.Combine(Data, "mpv");
+        public static readonly string Cache = Path.Combine(Data, "cache");
+        public static readonly string StatePath = Path.Combine(Data, "settings.json");
+        public static string Sha(Stream stream)
+        {
+            using (var h = SHA256.Create())
+                return BitConverter.ToString(h.ComputeHash(stream)).Replace("-", "").ToLowerInvariant();
+        }
+        public static string Sha(string file) { using (var stream = File.OpenRead(file)) return Sha(stream); }
+        public static string Key(string value)
+        {
+            using (var s = new MemoryStream(Utf8.GetBytes(value))) return Sha(s).Substring(0, 28);
+        }
+        public static void Write(string file, string value, bool backup = false)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(file));
+            var temp = file + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            try
+            {
+                using (var stream = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                {
+                    byte[] data = Utf8.GetBytes(value);
+                    stream.Write(data, 0, data.Length);
+                    stream.Flush(true);
+                }
+                if (File.Exists(file)) File.Replace(temp, file, backup ? file + ".bak" : null);
+                else File.Move(temp, file);
+            }
+            finally { if (File.Exists(temp)) File.Delete(temp); }
+        }
+        public static string Clock(double seconds)
+        {
+            var t = TimeSpan.FromSeconds(Math.Max(0, Math.Min(1e8, seconds)));
+            return (t.TotalHours >= 1 ? ((int)t.TotalHours) + ":" : "") + t.Minutes.ToString("00") + ":" + t.Seconds.ToString("00");
+        }
+        public static bool Video(string path)
+        {
+            return !String.IsNullOrWhiteSpace(path) && !path.Contains("://") &&
+                new[] { ".mkv",".mp4",".webm",".m4v",".avi",".mov",".flv",".ts",".m2ts",".mts",".wmv",
+                ".mpg",".mpeg",".vob",".rmvb",".asf",".3gp",".ogv",".mxf",".divx",".f4v",".y4m" }
+                .Contains(Path.GetExtension(path), StringComparer.OrdinalIgnoreCase);
+        }
+        public static bool Same(string a, string b)
+        {
+            return !String.IsNullOrEmpty(a) && !String.IsNullOrEmpty(b) &&
+                String.Equals(Path.GetFullPath(a), Path.GetFullPath(b), StringComparison.OrdinalIgnoreCase);
+        }
+        public static bool Within(string parent, string candidate)
+        {
+            return Path.GetFullPath(candidate).StartsWith(Path.GetFullPath(parent).TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase);
+        }
+        public static string Brief(Exception ex)
+        {
+            var msg = ex.GetBaseException().Message;
+            return msg.Length > 220 ? msg.Substring(0, 220) + "…" : msg;
+        }
+    }
+
+    public sealed class Film
+    {
+        public string Path { get; set; }
+        public double Position { get; set; }
+        public double Duration { get; set; }
+        public long Viewed { get; set; }
+        public int W { get; set; }
+        public int H { get; set; }
+        public double Fps { get; set; }
+        public Preferences Custom { get; set; }
+        public string Audio { get; set; }
+        public string Subtitle { get; set; }
+        public double SubDelay { get; set; }
+        public double AudioDelay { get; set; }
+        public List<string> ExtraSubs { get; set; }
+        public List<string> ExtraAudio { get; set; }
+        public Film() { ExtraAudio = new List<string>(); ExtraSubs = new List<string>(); }
+        public double Resume() { return Position >= 2 && (Duration <= 0 || Position < Duration - 3) ? Position : 0; }
+        public string Title() { return System.IO.Path.GetFileNameWithoutExtension(Path); }
+        public string Detail()
+        {
+            return System.IO.Path.GetExtension(Path).TrimStart('.').ToUpperInvariant() +
+               (W > 0 ? "   ·   " + W + " × " + H : "") +
+               (Fps > 0 ? "   ·   " + Fps.ToString("0.##") + " fps" : "") +
+               (Duration > 0 ? "   ·   " + Files.Clock(Duration) : "");
+        }
+    }
+
+    public sealed class Library
+    {
+        public List<Film> Films { get; set; }
+        public Preferences Defaults { get; set; }
+        public List<string> Walls { get; set; }
+        public int Wall { get; set; }
+        public bool Rotate { get; set; }
+        public bool Mute { get; set; }
+        public bool AutoNext { get; set; }
+        public double Volume { get; set; }
+        public double Speed { get; set; }
+        public string LocalExe { get; set; }
+        public Engine Engine { get; set; }
+        public double WindowW { get; set; }
+        public double WindowH { get; set; }
+        public bool Maximized { get; set; }
+
+        public Library()
+        {
+            Films = new List<Film>();
+            Defaults = new Preferences();
+            Walls = new List<string>();
+            Volume = 60; Speed = 1;
+            WindowW = 1190; WindowH = 770;
+            AutoNext = true;
+        }
+        public Film Find(string path)
+        {
+            return Films.FirstOrDefault(f => String.Equals(path, f.Path, StringComparison.OrdinalIgnoreCase));
+        }
+        public Preferences For(Film film) { return film != null && film.Custom != null ? film.Custom : Defaults; }
+        public static Library Load(string file, out string note)
+        {
+            note = "";
+            foreach (var candidate in new[] { file, file + ".bak" })
+            {
+                if (!File.Exists(candidate)) continue;
+                try
+                {
+                    var state = Json.Decode<Library>(File.ReadAllText(candidate, Files.Utf8));
+                    if (state == null || state.Films == null || state.Defaults == null || state.Walls == null)
+                        throw new InvalidDataException("配置结构不完整");
+                    state.Defaults.Normalize();
+                    state.Films = state.Films.Where(f => f != null && Files.Video(f.Path)).ToList();
+                    foreach (var f in state.Films)
+                    {
+                        if (f.Custom != null) f.Custom.Normalize();
+                        if (f.ExtraAudio == null) f.ExtraAudio = new List<string>();
+                        if (f.ExtraSubs == null) f.ExtraSubs = new List<string>();
+                    }
+                    state.Walls = state.Walls.Where(w => !String.IsNullOrWhiteSpace(w)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+                    state.Wall = Math.Max(0, state.Wall) % (3 + state.Walls.Count);
+                    state.Volume = Math.Min(100, Math.Max(0, state.Volume));
+                    if (state.Speed < .25 || state.Speed > 3) state.Speed = 1;
+                    if (!Enum.IsDefined(typeof(Engine), state.Engine)) state.Engine = Engine.Aurora;
+                    if (candidate != file) note = "配置损坏，已从上一次备份恢复";
+                    return state;
+                }
+                catch (Exception ex)
+                {
+                    note = "配置读取失败，已保留异常文件。 " + Files.Brief(ex);
+                    if (candidate == file)
+                        File.Copy(file, file + ".unreadable-" + DateTime.UtcNow.Ticks, false);
+                }
+            }
+            return new Library();
+        }
+        public void Save(string file) { Files.Write(file, Json.Encode(this), true); }
+    }
+}
+

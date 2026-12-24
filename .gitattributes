@@ -1,0 +1,13 @@
+* text=auto
+*.cs text eol=lf
+*.lua text eol=lf
+*.vpy text eol=lf
+*.xaml text eol=lf
+*.cmd text eol=crlf
+*.md text eol=lf
+*.glsl -text
+licenses/* -text
+LICENSE -text
+*.ico binary
+*.png binary
+*.jpg binary

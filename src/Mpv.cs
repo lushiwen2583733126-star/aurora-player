@@ -1,0 +1,303 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+using System;
+using System.Collections.Concurrent;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.IO.Pipes;
+using System.Linq;
+using System.Text;
+using System.Text.RegularExpressions;
+using System.Threading;
+using System.Threading.Tasks;
+
+namespace Aurora
+{
+    using Map = Dictionary<string,object>;
+
+    static class Run
+    {
+        // Windows CommandLineToArgvW quoting; neither a shell nor cmd.exe is involved.
+        public static string Quote(string arg)
+        {
+            var sb = new StringBuilder("\"");
+            int slash = 0;
+            foreach (char ch in arg)
+            {
+                if (ch == '\\') { slash++; continue; }
+                sb.Append('\\', ch == '"' ? 2 * slash + 1 : slash);
+                sb.Append(ch); slash = 0;
+            }
+            return sb.Append('\\', slash * 2).Append('"').ToString();
+        }
+
+        public static ProcessStartInfo Info(string exe, IEnumerable<string> args, string cwd)
+        {
+            return new ProcessStartInfo(exe, String.Join(" ", args.Select(Quote))) {
+                UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = cwd };
+        }
+
+        public static string Output(string exe, params string[] args)
+        {
+            var info = Info(exe, new[] {"--no-config", "--load-scripts=no", "--terminal=yes"}.Concat(args), Files.Config);
+            info.RedirectStandardOutput = true;
+            info.RedirectStandardError = true;
+            info.StandardOutputEncoding = Files.Utf8;
+            using (var p = Process.Start(info))
+            {
+                Task<string> output = p.StandardOutput.ReadToEndAsync();
+                Task<string> errors = p.StandardError.ReadToEndAsync();
+                if (!p.WaitForExit(8000)) { p.Kill(); throw new TimeoutException("内核检测超时"); }
+                return output.Result + "\n" + errors.Result;
+            }
+        }
+    }
+
+    // A dedicated random pipe per process. Serialize requests in one batch; UTF-8 line JSON.
+    // No player logs, IPC data or private media names are written to a shared directory.
+    sealed class Mpv : IDisposable
+    {
+        static readonly ConcurrentDictionary<int,Mpv> Children = new ConcurrentDictionary<int,Mpv>();
+        readonly SemaphoreSlim gate = new SemaphoreSlim(1,1);
+        readonly string endpoint = "Aurora-" + Guid.NewGuid().ToString("N");
+        readonly JavaSerializer codec = new JavaSerializer();
+        Process process;
+        NamedPipeClientStream pipe;
+        StreamReader reader;
+        StreamWriter writer;
+        int closed;
+        long count;
+        public readonly string Stats;
+        public readonly string Exe, Api;
+        public readonly Engine Engine;
+        public readonly bool Probe;
+        public bool Detached { get; private set; }
+        public int Id { get; private set; }
+        public bool Alive
+        {
+            get
+            {
+                try { return closed == 0 && process != null && !process.HasExited; }
+                catch (InvalidOperationException) { return false; }
+            }
+        }
+        public IntPtr Window { get { if (!Alive) return IntPtr.Zero; process.Refresh(); return process.MainWindowHandle; } }
+
+        public Mpv(string exe, Engine engine, string api, bool probe = false)
+        {
+            Exe = exe; Engine = engine; Api = api; Probe = probe;
+            Stats = Path.Combine(Files.Cache, endpoint + ".stat");
+        }
+
+        public async Task Start(string file, IntPtr host, double position, double speed, double volume, bool mute,
+                                IEnumerable<string> extras = null)
+        {
+            Directory.CreateDirectory(Files.Cache);
+            Directory.CreateDirectory(Files.Config);
+            if (!File.Exists(Exe)) throw new FileNotFoundException("播放器内核不存在，请在设置中修复");
+            if (!Path.IsPathRooted(file) || !File.Exists(file)) throw new FileNotFoundException("找不到本地影片");
+            bool external = Engine == Engine.Neural;
+            Detached = !Probe && host == IntPtr.Zero;
+            var args = new List<string> {
+                "--no-config", "--player-operation-mode=cplayer", "--config-dir=" + Files.Config, "--load-scripts=no", "--no-ytdl",
+                "--no-input-default-bindings", "--input-builtin-drag-and-drop=no", "--no-input-terminal",
+                "--no-resume-playback", "--no-save-position-on-quit", "--no-terminal", "--pause=yes",
+                "--input-ipc-server=\\\\.\\pipe\\" + endpoint, "--keep-open=yes", "--idle=no",
+                "--volume-max=100", "--hwdec=" + (external ? "nvdec-copy" : Api == "vulkan" ? "d3d11va-copy" : Api == "basic" ? "no" : "auto-safe"),
+                "--gpu-shader-cache=yes", "--gpu-shader-cache-dir=" + Path.Combine(Files.Cache,"gpu"),
+                "--video-sync=audio", "--framedrop=vo", "--scale=ewa_lanczossharp", "--cscale=ewa_lanczos",
+                "--dscale=mitchell", "--linear-downscaling=no", "--scale-antiring=0.6", "--cscale-antiring=0.6",
+                "--screenshot-format=png", "--screenshot-png-compression=1", "--screenshot-high-bit-depth=no",
+                "--start=" + Json.Format(Math.Max(0, position)), "--speed=" + Json.Format(speed),
+                "--volume=" + Json.Format(volume), "--mute=" + (mute ? "yes" : "no"),
+                "--sub-auto=exact", "--audio-file-auto=no", "--osd-level=1",
+                "--osd-font=Microsoft YaHei UI", "--osd-font-size=28",
+                "--vo=" + (Api == "basic" ? "direct3d" : "gpu-next")
+            };
+            if (Api != "basic" && Api != "auto") args.Add("--gpu-api=" + Api);
+            if (Api == "vulkan") args.Add("--vulkan-swap-mode=mailbox");
+            if (Probe)
+            {
+                args.AddRange(new[] { "--no-audio", "--no-sub", "--no-osc", "--no-border", "--focus-on=never", "--show-in-taskbar=no" });
+                if (host == IntPtr.Zero) args.Add("--geometry=240x135+0+0");
+            }
+            else
+            {
+                args.Add("--script=" + Path.Combine(Files.Assets, "observe.lua"));
+                args.Add(Detached ? "--osc=yes" : "--osc=no");
+                if (Detached) args.Add("--geometry=1060x600");
+            }
+            if (host != IntPtr.Zero) args.Add("--wid=" + host.ToInt64());
+            if (extras != null) args.AddRange(extras);
+            args.Add("--"); args.Add(file);
+            var info = Run.Info(Exe, args, external ? Path.GetDirectoryName(Exe) : Files.Config);
+            info.EnvironmentVariables["AURORA_STATS"] = Stats;
+            info.EnvironmentVariables["AURORA_NATIVE"] = Detached ? "1" : "0";
+            if (!Probe && Api == "vulkan" && Engine == Engine.Aurora && PrivateImport.VfgReady)
+            {
+                info.EnvironmentVariables["AURORA_VFG"] = PrivateImport.Vfg;
+                info.EnvironmentVariables["PATH"] = PrivateImport.Vfg + ";" +
+                    Path.Combine(PrivateImport.Vfg, @"Lib\site-packages\vapoursynth") + ";" + info.EnvironmentVariables["PATH"];
+                info.EnvironmentVariables["AURORA_VFG_COUNTER"] = PrivateImport.CommunityBridge ? "luma" : "flag";
+                info.EnvironmentVariables["PYTHONDONTWRITEBYTECODE"] = "1";
+            }
+            process = Process.Start(info);
+            Id = process.Id;
+            Children[Id] = this;
+            pipe = new NamedPipeClientStream(".", endpoint, PipeDirection.InOut, PipeOptions.Asynchronous);
+            var watch = Stopwatch.StartNew();
+            await Task.Run(() => {
+                while (Alive && watch.Elapsed.TotalSeconds < 10)
+                {
+                    try { pipe.Connect(250); break; }
+                    catch (TimeoutException) { if (!Alive) break; }
+                }
+            });
+            if (!Alive || !pipe.IsConnected) throw new IOException("内核未能启动或不支持当前输出模式");
+            reader = new StreamReader(pipe, Files.Utf8, false, 16384, true);
+            writer = new StreamWriter(pipe, Files.Utf8, 8192, true) { NewLine = "\n" };
+            var id = await Get("pid");
+            if (Convert.ToInt32(id) != Id) throw new IOException("内核会话校验失败");
+        }
+
+        sealed class JavaSerializer
+        {
+            readonly System.Web.Script.Serialization.JavaScriptSerializer instance = Json.New();
+            public string Encode(object value) { return instance.Serialize(value); }
+            public Map Decode(string line) { return instance.Deserialize<Map>(line); }
+        }
+
+        async Task<Map[]> Batch(object[][] commands, int timeout = 18000)
+        {
+            await gate.WaitAsync().ConfigureAwait(false);
+            try
+            {
+                if (!Alive) throw new IOException("播放会话已结束");
+                var pending = Exchange(commands);
+                using (var cancel = new CancellationTokenSource())
+                {
+                    if (await Task.WhenAny(pending, Task.Delay(timeout, cancel.Token)).ConfigureAwait(false) != pending)
+                    {
+                        Abort();
+                        try { await pending.ConfigureAwait(false); } catch (IOException) { } catch (ObjectDisposedException) { }
+                        throw new TimeoutException("内核响应超时，已停止本次播放");
+                    }
+                    cancel.Cancel();
+                    return await pending.ConfigureAwait(false);
+                }
+            }
+            finally { gate.Release(); }
+        }
+
+        async Task<Map[]> Exchange(object[][] commands)
+        {
+            long first = count + 1;
+            var text = new StringBuilder();
+            foreach (var cmd in commands)
+                text.Append(codec.Encode(new {command = cmd, request_id = ++count})).Append('\n');
+            await writer.WriteAsync(text.ToString()).ConfigureAwait(false);
+            await writer.FlushAsync().ConfigureAwait(false);
+            var answers = new Map[commands.Length];
+            int pending = answers.Length;
+            while (pending > 0)
+            {
+                string line = await reader.ReadLineAsync().ConfigureAwait(false);
+                if (line == null) throw new EndOfStreamException("内核断开了播放会话");
+                Map msg = codec.Decode(line);
+                long index = (long)msg.Num("request_id", -1) - first;
+                if (index < 0 || index >= answers.Length || answers[index] != null) continue;
+                answers[index] = msg;
+                pending--;
+            }
+            return answers;
+        }
+
+        public async Task<object> Command(params object[] cmd)
+        {
+            var a = (await Batch(new[] { cmd }, 75000).ConfigureAwait(false))[0];
+            if (a.Str("error") != "success") throw new IOException(cmd[0] + " 失败 · " + a.Str("error"));
+            return a.Value("data");
+        }
+        public Task<object> Set(string property, object value) { return Command("set_property", property, value); }
+        public async Task<object> Get(string key)
+        {
+            var result = await Read(key).ConfigureAwait(false);
+            return result.Value(key);
+        }
+        public async Task<Map> Read(params string[] keys)
+        {
+            var result = new Map();
+            var a = await Batch(keys.Select(k => new object[] { "get_property", k }).ToArray(), 75000).ConfigureAwait(false);
+            for (int i = 0; i < keys.Length; i++) result[keys[i]] = a[i].Value("data");
+            return result;
+        }
+        public async Task<Map> Picture(double pos, int seconds = 14)
+        {
+            var watch = Stopwatch.StartNew();
+            bool sought = false;
+            string last="";
+            do
+            {
+                var data = await Read("time-pos","video-dec-params","video-out-params","vo-configured","seeking","pause",
+                                      "duration","current-vo","current-gpu-context","speed","path","seekable","eof-reached");
+                last=String.Format("{0} VO={1} width={2} pos={3}/{4} seek={5}",Api,data.Yes("vo-configured"),data.Obj("video-out-params").Int("w"),data.Str("time-pos"),pos,data.Yes("seeking"));
+                if (data.Yes("vo-configured") && data.Obj("video-out-params").Int("w") > 0 &&
+                    data.Value("time-pos") != null && !data.Yes("seeking"))
+                {
+                    if (Math.Abs(data.Num("time-pos") - pos) <= .45 || !data.Yes("seekable")) return data;
+                    if (!sought) { await Command("seek", pos, "absolute+exact"); sought = true; }
+                }
+                await Task.Delay(70);
+            } while (Alive && watch.Elapsed.TotalSeconds < seconds);
+            throw new IOException("未取得目标画面 · "+last);
+        }
+
+        public static void StopAll()
+        {
+            foreach (var child in Children.Values) child.Dispose();
+        }
+
+        public void Dispose()
+        {
+            if (Interlocked.Exchange(ref closed, 1) != 0) return;
+            try
+            {
+                if (process != null && !process.HasExited)
+                {
+                    try
+                    {
+                        using (var stop = new NamedPipeClientStream(".", endpoint, PipeDirection.Out))
+                        {
+                            stop.Connect(300);
+                            var quit = Files.Utf8.GetBytes("{\"command\":[\"quit\"]}\n");
+                            stop.Write(quit, 0, quit.Length);
+                        }
+                    }
+                    catch (IOException) { /* the process may already be shutting down */ }
+                    catch (TimeoutException) { /* wait once below before stopping this child */ }
+                    if (!process.WaitForExit(2200)) KillOwned();
+                }
+            }
+            finally { Release(); }
+        }
+        void Abort()
+        {
+            if (Interlocked.Exchange(ref closed, 1) != 0) return;
+            try { KillOwned(); } finally { Release(); }
+        }
+        void KillOwned()
+        {
+            try { if (process != null && !process.HasExited) { process.Kill(); process.WaitForExit(1500); } }
+            catch (InvalidOperationException) { /* already exited */ }
+        }
+        void Release()
+        {
+            Mpv item;
+            Children.TryRemove(Id, out item);
+            if (pipe != null) pipe.Dispose();
+            if (process != null) process.Dispose();
+            try { if (File.Exists(Stats)) File.Delete(Stats); if (File.Exists(Stats+".next")) File.Delete(Stats+".next"); }
+            catch (IOException e) { Trace.TraceWarning(e.Message); }
+        }
+    }
+}

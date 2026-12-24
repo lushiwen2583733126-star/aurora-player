@@ -1,18 +1,33 @@
-# Validation · 0.2 preview
+# 0.3.0 验收记录
 
-Local Windows test workstation, RTX 5060 8GB, 4K 160Hz display, MPV 0.41.0-series, 2026-12-25 local time. Synthetic silent 1920×1080 test clips (24 and 30 fps), not real media or subjective quality benchmarks.
+2026-12-25，Windows x64，RTX 5060，驱动 621.47，3840×2160，160 Hz，系统缩放 200%。使用本地合成测试片，未使用私人影片。测试显示数据只代表该机器与样本。
 
-| Case | Observed result |
-|---|---|
-| Standard MPV, isolated profile | 30 fps, playback position 5.03 s of a 36 s clip at sample, 0 recorded drops; no private enhancement scripts were present. |
-| Lite → DLSS5/ReShade | At 7.000 s, paused, speed 1.25, volume 32. Target player retained 7.000 s, paused, speed 1.25, volume 32. |
-| DLSS5/ReShade → Lite | Original Alt+6 script-message bridge triggered switch. Both engines reported 11.041667 s, paused, speed 1.25, volume 32. |
-| Lite shader and RTX VSR | MPV properties confirmed ArtCNN/CfL/SSim shader chain and independently selected NVvsr filter (2×). Only one active enhancement route when switching. |
-| Lite automatic interpolation (0.1 precursor) | 1080p24 → 96 fps, marker recorded 514 generated / 545 observed frames and zero drops in one short sample. Turning off restored 24 fps and ArtCNN chain. This was verified on the same original compatible Lite script family; not guaranteed for other installations. |
-| DLSS5/ReShade isolated comparison | In a cold local run, embedded window advanced 3.08 s in 17.42 s wall time; native standalone advanced 7.79 s in 8.03 s wall time. Both used the same engine/runtime and same source. The native run reported five dropped frames. The frontend therefore defaults to the native independent window for this optional engine. |
-| Privacy and isolation | Eight original configuration files retained identical SHA-256 hashes before and after the dual switch test, including original ReShade settings. Third-party engine files remained in a local runtime excluded from repository. |
-| Source tests | Two unittest cases verify isolated standard configuration and dual clone exclusions/no overwrite, passing. |
+## 已验证
 
-The ReShade add-on log confirmed delivery of neural processing frames on the local compatible installation. No claim of official NVIDIA DLSS product compatibility or image-quality improvement is made. State shown from configuration is not proof that a neural processing path is active. The F6 actual physical-key effect and mixed network/audio/subtitle playback are not independently verified in this release. Short 1.25× DLSS5 runs showed presentation stalls and drops, so real-time performance is not guaranteed. HDR passthrough, all codecs, third-party scripts, network authentication/streaming, and other drivers/GPUs remain unvalidated.
+- Build.cmd test 执行 103 个断言，含倍率、PAR、裁剪、旋转、显卡缺失、互斥、24/30/60 fps 与 60/120/160 Hz 的策略组合、暂停及连续掉帧降档、单片偏好读写。运行时由 Windows 的 .NET Framework 和 WPF 提供。
+- 首次安装代码完成一次真实网络下载与两层 SHA-256 校验，官方 ZIP 离线导入也通过。空数据目录打开首页、安装界面与设置成功。成品程序在独立目录、PATH 仅含 Windows 系统路径、无本机扩展时两次直接启动、打开 MP4、关闭进程。第一次保存 3.2 秒，第二次续播后保存 9.867 秒。并非新装系统虚拟机。
+- 读取解码参数，观察真实 VPP 输出及显示区域。下面为同一块屏幕上的不同实测视窗，未将视窗测试等同于多台显示器。
 
-To reproduce the standard playback test, use a local installation and a silent synthetic 1080p30 clip; inspect the UI status and MPV IPC properties in a standalone sandbox. For dual mode tests, first import a compatible locally installed engine pair, pause at a known position and switch to the other engine, then return; compare position, pause, speed, volume and the filter chain. Never rely on configuration state alone to infer active rendering.
+| 片源 | 视窗 | 实测 |
+| --- | --- | --- |
+| 854×480 WebM | 4K | 4.496×，滤镜 3840×2158，显示 3840×2160 |
+| 1280×720 MP4 | 4K | 3×，3840×2160 |
+| 1920×1080 | 1080p / 1440p / 4K | 旁路 / 1.333× / 2× |
+| 2560×1440 / 3840×2160 | 4K | 1.5× / 旁路 |
+| 960×720 MKV | 4K | 3×，2880×2160 |
+| 1280×720 MOV 旋转 90° | 4K | 1.6875×，未旋转滤镜 2160×1216，实际显示 1215×2160 |
+| 720×480 PAR 8:9 | 4K | 滤镜 3240×2160，显示 2880×2160 |
+
+- HDR 只验证解码元数据策略。PQ、HLG 标记样本和 BT.2020 传递特性缺失的样本均跳过 SDR 滤镜，再打开 SDR 720p 恢复 3×。
+- 合成 YUV 自检，两轮标准与 NVIDIA 2× 的输出在每个模式内部稳定、模式间有差异。此证据无法推断画质优劣。1080p24 同一片源第 4 秒，2560×1440 下的实际渲染步骤包含 ArtCNN C4F32、C4F32 DS 或 FSRCNNX 16，以及 CfL 和 SSim。切回 NVIDIA 后输出与第一轮同模式一致。详见源码包 docs 下的 JSON Lines。
+- 本机双音轨 MKV 在约 7.021 秒切往独立 ReShade，暂停、音量 32、1.25×、静音、第二音轨、关闭字幕、+0.65 秒字幕偏移和 −0.2 秒音轨偏移得到保留。改为 1× 后返回，位置 9.146 秒。插件日志记录交付帧，冷启动有卡顿。调试中触发目标渲染器失败，原视频保留。修正目标窗口可见性后，正反切换复验通过。
+- 本机 VFG 1080p24 → 96 fps 的一次独立窗口短测约 12 秒，末次采样累计 814 个实际生成帧、约 94.85 个 GPU 新帧/秒、累计掉帧 0。另一次嵌入路径降至约 30 帧，已验证可自动降档。VFG 默认关闭，使用独立窗口，后端计时不代表显示器实际扫描。公开桥接包配同版本本机 SDK 亦可运行，以亮度有变化的中间帧计数，不能等同于 SDK 的生成标志。后台限速仍可能发生。
+- 源安装的 12 份关键文件 SHA-256 对比未变。源码及公开版不带个人目录、视频、历史、模型运行库或注入程序。
+
+## 未覆盖
+
+未实测第二张显卡、真实多显示器跨屏、原生 HDR / 杜比实显、SDR 转 HDR、复杂外部轨道与网络流、长片持续负载、全部驱动、用户主观观感。未替用户接受 NVIDIA 协议，未端到端下载并安装新 SDK。未做原版与成品的长时间同负载显存性能排名。部分 30 帧以上的路径在本机也会受焦点影响。
+
+## 复测
+
+解压公开 ZIP 到空目录，按 README 获取内核。每个场景在同一帧暂停，检查“画质与音轨”的解码、目标、滤镜和可见尺寸。换窗、全屏、切换片源、退出重开，确认单片覆盖和全局设置分开。若开启补帧，保持前台，观察生成数、渲染帧率、实际进度和掉帧增量，再关闭补帧确认超分恢复。

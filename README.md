@@ -1,39 +1,44 @@
-# Aurora Player · 极光放映室
+# Aurora Player 0.3.0
 
-A local-first Windows desktop frontend for MPV, with wallpaper switching, a lightweight video library, and an optional adapter for an existing Lite / DLSS5-ReShade dual-engine installation.
+Windows 本地播放器。打开影片即可按解码尺寸、当前窗口、屏幕和硬件能力选择增强方式。无需安装 Python，无需复制个人 mpv 目录。
 
-一个面向 Windows 的本地媒体播放器前端。目标是让 MPV 的播放、片库、视觉主题与兼容的画质增强配置更容易使用。当前为 0.2 preview，非完整媒体中心。
+![Aurora 首页](docs/home.png)
 
-## 功能 / Features
+## 启动
 
-- 首页壁纸选择：内置三种主题、导入多张本地图像并循环切换，仅影响前端。
-- 本地视频片库：导入文件或文件夹、搜索、缩略图（需要 FFmpeg）、断点续播。移除条目不删除媒体文件。
-- 标准 MPV 播放：内嵌视频、进度、暂停、音量、倍速，全部在本地运行。
-- 可选双引擎：导入具有 `mpv.lite` / `mpv-dlss5` 两个子目录的兼容已有安装。Lite 支持已有 ArtCNN、FSRCNNX、RTX VSR、AI 插帧脚本，前端通过 IPC 调用；具体功能由用户提供的安装及设备决定。
-- DLSS5/ReShade 模式保留独立原生播放窗口，与首页、进度及播放控制共用状态；Alt+6 可以切换引擎，F6 是兼容安装的原生神经渲染热键。前端显示 ReShade 配置标志，不把它当作已运行神经渲染的证明。
+1. 在 Windows 10 22H2 或 Windows 11 x64（.NET Framework 4.8+）将便携包完整解压到可写目录，双击 **Aurora.exe**。本机预装版已配好内核。程序未做代码签名。
+2. 公开版首次点“获取播放内核”，确认下载 [mpv 0.42.0 官方 x64 full ZIP](https://github.com/mpv-player/mpv/releases/download/v0.42.0/mpv-v0.42.0-x86_64-w64-mingw32-full.zip) 并校验，约 62.7 MiB。也可以导入相同 ZIP，或手动绑定可信的兼容 mpv.exe。之后可离线运行。首次检查会生成合成测试帧，不上传视频。
+3. 拖入本地文件、文件夹，或点“打开影片”。导入文件夹会递归扫描，跳过链接。首页可切换壁纸和默认画质，设置中可导入多图并每 30 秒轮播。片库双击播放，同目录可按片库顺序连播。
 
-## Quick start / 使用方法
+## 画质选择
 
-1. Install Python 3.10+ for Windows with Tk and provide a working MPV executable. [MPV downloads](https://mpv.io/installation/). FFmpeg is optional for basic playback and required for image conversion/video thumbnails.
-2. 双击 `Launch-Aurora.cmd`，或运行 `python aurora.py`。进入「外观与引擎」选择你的 `mpv.exe`。先绑定引擎，再打开影片。
-3. For the optional dual engine workflow, choose “导入原版双引擎目录”. The directory must contain both `mpv.lite/portable_config` and `mpv-dlss5/portable_config`, plus their compatible binaries and dependencies. Or invoke `python engine_profiles.py "YOUR_MPV_ROOT"`.
-4. 双引擎导入会创建本地独立副本（可能占用数 GB），不会覆盖原安装。源安装由用户提供；本仓库不附带任何 MPV、VapourSynth、ReShade、RenoDX、着色器、DLSS 或 NVIDIA SDK 二进制，也不提供下载或绕过许可证的方法。
+| 场景 | 处理 |
+| --- | --- |
+| 自动适配 | 首选通过同帧实测的 D3D11 RTX VSR。未通过时根据分辨率和帧率使用 FSRCNNX、轻量细节或普通渲染。不会根据文件名推测内容。 |
+| 高清动漫 | ArtCNN C4F32。高帧率或高负载可用 C4F16。 |
+| 老番修复 | ArtCNN C4F32 DS。 |
+| 真人实拍 | FSRCNNX x2 16。 |
+| 原画质 | 关闭应用的超分与补帧，显示时仍会做必要的等比缩放、色彩处理。外部 ReShade 插件另行控制。 |
 
-The standard mode deliberately works without the special dual-engine installation, but does not expose its proprietary or third-party enhancements. Import only installations you trust; their scripts and add-ons run locally on your machine.
+动漫、老番和实拍预设按条件配合 CfL 和 SSim。模型只有在两轴实际放大超过约 1.3× 时才运行一次 2×，由渲染器匹配最终大小。首次编译可能较慢，优先使用 Vulkan。无兼容 GPU 时尝试基础视频输出。
 
-## 本机实测 / Validation
+默认按当前物理视窗计算。经裁剪、像素比例与旋转修正后，倍率取目标宽高相对源宽高的较小值。流畅模式上限 UHD，播放帧率乘倍速超过 60.1 或 90 时分别限制到 1440p 或 1080p。画质优先可跟随屏幕或指定 UHD。倍率上限限制工作目标，固定 2× 的中间层和最终屏幕尺寸会不同。原生 HDR、杜比视界标记及传递特性不明的 BT.2020 保守旁路。自动检测并不等同于每帧都由驱动 AI 处理。
 
-See [VALIDATION.md](VALIDATION.md) for the prototype's test coverage and known limitations. Short local synthetic video tests do not establish universal driver compatibility, long-session performance, HDR accuracy, or subjective visual improvements.
+“画质与音轨”可看解码、滤镜、实际可见尺寸、GPU 新帧采样、掉帧及降级原因。选择“只为本片保存”后再修改，以免影响其他影片。持续前台掉帧时逐级降低负载，暂停、定位、缓冲、后台冲击不计入；重新适配可重置本片保护。可手动关闭自动模式的 RTX。SDR 转 HDR 仅在兼容输出下尝试。
 
-## 开发
+## 操作
 
-```powershell
-python -m unittest discover -s tests -v
-python aurora.py
-```
+空格播放或暂停，左右跳 10 秒，M 静音，F 或双击全屏，Esc 返回。Ctrl+O 打开影片，Ctrl+K 搜索。Ctrl+8、9、0 依次切到动漫、老番、实拍。Alt+V 切换自动 RTX，Alt+5 切换自动补帧，Alt+6 切换已导入的独立内核。播放侧栏可选音轨、字幕和偏移，也可添加外挂文件。片库、观看进度、壁纸路径及偏好在 data 目录，异常配置有备份。
 
-The repository owns only the GUI and adapter code. Local runtime/configuration, media, wallpaper imports, credentials and logs stay out of Git. The app references existing user-supplied MPV and compatible integrations over local IPC; the source here is independently written and does not contain upstream player code.
+## 扩展和修复
 
-## License / 许可
+- 设置中可重新检测，退出播放并重开后可修复内核。只选择可信程序和扩展，它们会作为本机代码运行。
+- 可选 AI 补帧仅适用于兼容的 Ada / Blackwell RTX、驱动 570.65+、Vulkan 和 VapourSynth。设置中按需获取，先读 [许可与来源](NOTICE.md)。另可从已获授权的本机 mpv.lite、mpv-dlss5 的父目录选择“导入本机扩展”。程序只提取必要文件，不覆盖原版。无需扩展也能播放。
+- 补帧默认关闭。开启时使用独立 Vulkan 窗口，自动匹配 2× / 4×，受刷新率、源帧率、倍速、分辨率约束，暂时停用超分。独立 ReShade 路线须自备兼容安装，按 F6 操作插件。送帧和配置记录无法证明画质提升。
+- 停用扩展请先关补帧、选标准内核，退出播放器后可将 runtime/private 下的 VFG 或 ReShade 文件夹移至自己的备份位置。恢复时放回原处。**只分享公开便携 ZIP，勿转发运行过的目录。**
+- 本版面向本地文件，不接管网络请求、认证头和私有媒体库。兼容性与未测范围见 [验收记录](VALIDATION.md)。
 
-MIT for Aurora's original source. MPV and the other separately obtained components each have their own license. See [MPV copyright](https://github.com/mpv-player/mpv/blob/master/Copyright). MyPlayerGO was a usability reference; no code or images were copied from it.
+## 从源码构建
+
+Windows x64、.NET Framework 4.8，命令行运行 Build.cmd test。程序位于 build/Aurora。Launch-Aurora.cmd 可在首次运行时编译。无需 NuGet、Python 或全局安装。tools/Artwork.cmd 可重建随包原创壁纸和图标。legacy/0.2 是旧版存档，不参与构建。新代码 GPL-3.0-or-later。
+

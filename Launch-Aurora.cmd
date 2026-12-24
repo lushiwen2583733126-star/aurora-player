@@ -1,9 +1,9 @@
 @echo off
+setlocal
 cd /d "%~dp0"
-where pythonw.exe >nul 2>nul
-if errorlevel 1 (
-  echo Python with Tk is required. Please install Python or use your existing Python runtime.
+if not exist build\Aurora\Aurora.exe call Build.cmd
+if not exist build\Aurora\Aurora.exe (
   pause
   exit /b 1
 )
-start "" pythonw.exe "%~dp0aurora.py" %*
+start "" "%~dp0build\Aurora\Aurora.exe" %*
