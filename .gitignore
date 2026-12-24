@@ -1,0 +1,17 @@
+/runtime/
+/frontend-state.json
+/frontend-state.tmp
+/thumbs/
+/wallpaper-preview.png
+/*.log
+/*.tmp
+/__pycache__/
+**/__pycache__/
+*.pyc
+*.mp4
+*.mkv
+*.dll
+*.exe
+*.addon64
+*.ini
+*.cfg
