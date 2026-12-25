@@ -6,6 +6,12 @@
 
 面向 Windows 本地影片，无需安装 Python，无需复制个人 mpv 目录。RTX 超分和 AI 补帧需要兼容硬件及相应扩展；不同增强路线按条件互斥，效果与性能取决于设备和片源。免费开源，GPL-3.0-or-later。
 
+## 下载
+
+- [下载最新版 Windows x64 便携包](https://github.com/lushiwen2583733126-star/aurora-player/releases/latest)（Releases 页同时提供 SHA256SUMS.txt 校验文件）
+- 系统要求：Windows 10 22H2 或 Windows 11 x64，.NET Framework 4.8+；无需安装 Python。程序未做代码签名，首次运行如遇 SmartScreen 提示，请先核对 SHA256 再决定是否运行。
+- 遇到问题或有建议，欢迎到 [Issues](https://github.com/lushiwen2583733126-star/aurora-player/issues) 反馈；请附 Windows 版本、显卡与驱动版本、所用画质预设和复现步骤，不要上传私人视频或运行过的程序目录。
+
 ![Aurora 首页](docs/home.png)
 
 ## 启动
