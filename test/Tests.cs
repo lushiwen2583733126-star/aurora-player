@@ -18,7 +18,7 @@ namespace Aurora
             var p=new Preferences();
             var f=new Features{Gpu=true,Vsr=true,Vulkan=true,Vfg=true};
             var l=new Limits();
-            var s=new Source{Ready=true,Fps=24};
+            var s=new Source{Ready=true,Fps=24,Kind=PictureKind.Natural,Samples=3};
             Func<Plan> plan=()=>EnhancementPolicy.Decide(s,d,p,f,l);
             foreach(int h in new[]{480,720,1080,1440,2160})
             foreach(int t in new[]{1080,1440,2160})
@@ -73,6 +73,12 @@ namespace Aurora
                 Assert(x.Films[0].Resume()==7 && x.For(x.Films[0]).Scene==Scene.Anime && x.Defaults.Scene==Scene.Auto,"persist");
             }
             finally { if(File.Exists(file))File.Delete(file); }
+            checks+=NeuralTests.Run();
+            checks+=StreamTests.Run();
+            checks+=RelayTests.Run();
+            checks+=RelayRecoveryTests.Run();
+            checks+=ReleaseChecks.Run();
+            checks+=MotionProtectionTests.Run();
             Console.WriteLine("PASS "+checks+" checks");
         }
     }

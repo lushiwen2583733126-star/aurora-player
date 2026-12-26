@@ -1,11 +1,11 @@
-# Aurora 0.3.0 组件与许可
+# Aurora 0.4.0-rc2 组件与许可
 
 本版新代码及原创图标、壁纸按 GPL-3.0-or-later 提供，见 LICENSE。此前 0.2 的 MIT 代码仍按 legacy/0.2/LICENSE 授权。公开仓库 https://github.com/lushiwen2583733126-star/aurora-player 。发布二进制时请一并提供同版本完整源码、构建脚本及本文件。公开包不捆绑 mpv、FFmpeg、Python、NVIDIA SDK 或 ReShade。
 
 ## 随包明文着色器
 
-- [ArtCNN](https://github.com/Artoriuz/ArtCNN/tree/0837e5326e710f49e2ab0a8d995da0708047442e/GLSL) C4F32、C4F32_DS、C4F16 和 [CfL](https://github.com/Artoriuz/glsl-chroma-from-luma-prediction/tree/066dff964b83aa34e893de25d590874bf8c8e94f) 为 MIT。保留文件头及 licenses/art-LICENSE、cfl-LICENSE。
-- [igv FSRCNNX 1.1](https://github.com/igv/FSRCNN-TensorFlow/releases/tag/1.1) 与 [SSimDownscaler](https://gist.github.com/igv/36508af3ffc84410fe39761d6969be10/38992bce7f9ff844f800820df0908692b65bb74a) 为 LGPL-3.0-or-later。明文源码在 assets/shaders，可修改替换，许可全文见 licenses/COPYING.LGPLv3、COPYING.GPLv3。FSRCNNX 采用上游原版 1.3 门槛，原安装修改版为 1.2。
+- [ArtCNN](https://github.com/Artoriuz/ArtCNN/tree/0837e5326e710f49e2ab0a8d995da0708047442e/GLSL) C4F32、C4F32_DS、C4F32_DN、C4F16 和 [CfL](https://github.com/Artoriuz/glsl-chroma-from-luma-prediction/tree/066dff964b83aa34e893de25d590874bf8c8e94f) 为 MIT。保留文件头及 licenses/art-LICENSE、cfl-LICENSE。
+- [igv FSRCNNX 1.1](https://github.com/igv/FSRCNN-TensorFlow/releases/tag/1.1) 与 [SSimDownscaler](https://gist.github.com/igv/36508af3ffc84410fe39761d6969be10/38992bce7f9ff844f800820df0908692b65bb74a) 为 LGPL-3.0-or-later。明文源码在 assets/shaders，可修改替换，许可全文见 licenses/COPYING.LGPLv3、COPYING.GPLv3。本版将 FSRCNNX 的两轴启用门槛从上游 1.3 调至 1.2，文件首行标出改动，保留网络系数和原许可。
 - Detail.glsl、observe.lua、motion.vpy 为 Aurora 自有实现。所有着色器以随附源码为准。
 
 ## 用户确认后由上游获取的独立程序
@@ -16,6 +16,10 @@
     dd3e3adb8987bf88fc26d5f7d9cf9b5b096980f86b63698c3b1e2f34c654fe3b
 
 ## 可选组件
+
+公开包中的 `tools/cat/bridge.py` 为本项目的 GPL-3.0-or-later 接收端。Python/Tcl/Tk 与第三方猫抓浏览器扩展未随包分发，需用户按意愿自行准备；不安装扩展、不注册系统协议。
+
+[yt-dlp](https://github.com/yt-dlp/yt-dlp#licensing) 为用户自备的独立可执行程序。不同发行形式可能包含其他许可的组件。公开便携包与源码不包含此程序或其缓存。
 
 [MyPlayerGO 补帧桥 1.0](https://github.com/WhiteBr1ck/MyPlayerGO/releases/tag/extensions) 中 [vsvfx](https://github.com/WhiteBr1ck/MyPlayerGO/tree/v0.0.28/build/tools/vsvfx) 单独采用 MIT。该扩展含 Python 3.15.2（PSF）、VapourSynth R82（LGPL 2.1+）及微软运行库，原许可与来源在扩展的 NOTICE.txt、licenses 中。桥接 ZIP SHA-256 为 8514bf8d8ca32c105c8ca81330b6018c53cf1e420543e49245f13be9ef12d9ca。
 

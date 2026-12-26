@@ -28,8 +28,8 @@ namespace Aurora
 
     sealed partial class Shell
     {
-        static readonly string[] SceneNames={"自动适配","高清动漫","老番修复","真人实拍","原画质"};
-        static readonly string[] SceneNotes={"跟随窗口与设备","还原动画线条","改善柔化画面","增强实拍细节","关闭画质增强"};
+        static readonly string[] SceneNames={"自动适配","高清动漫","老番修复","真人实拍","原画质","柔和降噪","RTX 影视"};
+        static readonly string[] SceneNotes={"识别线条与纹理","还原动画线条","改善柔化画面","增强实拍细节","关闭画质增强"};
         static readonly string[] SceneIcons={"\uE945","\uE7C5","\uE81C","\uE8B2","\uE7F4"};
         static readonly string[] WallNames={"极光湖畔","落日晚霞","月色群山"};
         readonly SemaphoreSlim thumbs=new SemaphoreSlim(1,1);
@@ -253,7 +253,7 @@ namespace Aurora
             Text("HeroTag").Text=need?"A U R O R A    /    S E T U P":featured!=null ? "最 近 播 放" : "A U R O R A    /    P L A Y E R";
             Text("HeroTitle").Text=need ? "准备放映" : featured==null ? "极光放映室" : featured.Title();
             Text("HeroNote").Text=need ? "首次使用获取官方 mpv 内核，之后可以离线播放。" :
-                featured==null ? "拖入本地影片，画质随播放窗口自动适配" :
+                featured==null ? "拖入本地影片，或按 Ctrl + L 打开网络视频" :
                 (featured.Resume()>0?"上次看到 "+Files.Clock(featured.Resume())+"    ·    ":"") + featured.Detail();
             Text("StartIcon").Text=need ? "\uE896" : "\uE768";
             Text("StartLabel").Text=need?"获取播放内核":featured==null?"打开影片":Player.Running && featured==Player.Current?"返回播放":featured.Resume()>0?"继续播放":"重新播放";

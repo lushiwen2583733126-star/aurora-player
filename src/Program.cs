@@ -19,9 +19,10 @@ using Microsoft.Win32;
 [assembly:System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8",FrameworkDisplayName=".NET Framework 4.8")]
 [assembly:AssemblyTitle("Aurora Player")]
 [assembly:AssemblyProduct("Aurora Player")]
-[assembly:AssemblyDescription("极光放映室 · 本地视频与自适应画质增强")]
-[assembly:AssemblyVersion("0.3.0.0")]
-[assembly:AssemblyFileVersion("0.3.0.0")]
+[assembly:AssemblyDescription("极光放映室 · 本地与网络播放 · 自适应画质增强")]
+[assembly:AssemblyInformationalVersion("0.4.0")]
+[assembly:AssemblyVersion("0.4.0.0")]
+[assembly:AssemblyFileVersion("0.4.0.0")]
 [assembly:AssemblyCopyright("Aurora Player contributors, GPL-3.0-or-later")]
 
 namespace Aurora
@@ -31,12 +32,20 @@ namespace Aurora
         [STAThread]
         public static int Main(string[] args)
         {
+            string incoming=null;
+            if (args.Length==1 && args[0]=="--cat-stdin")
+            {
+                try { incoming=CaptureInbox.Stdin(); }
+                catch(Exception ex) { Trace.TraceWarning("Input rejected: "+ex.GetType().Name); return 2; }
+                args=new string[0];
+            }
             using (var gate = new Mutex(false, @"Local\Aurora-" + Files.Key(Files.Base.ToUpperInvariant())))
             {
                 bool owned;
                 try { owned=gate.WaitOne(0); } catch (AbandonedMutexException) { owned=true; }
                 if (!owned)
                 {
+                    if (incoming!=null) return CaptureInbox.Forward(incoming)?0:3;
                     MessageBox.Show("这个便携目录已有一个运行中的窗口，请在该窗口中打开影片或将视频拖入窗口。","Aurora Player");
                     return 0;
                 }
@@ -51,7 +60,12 @@ namespace Aurora
                         ui.Report("操作未完成 · " + Files.Brief(e.Exception));
                         e.Handled=true;
                     };
-                    return app.Run(ui.Window);
+                    using(var inbox=new CaptureInbox(text=>ui.Window.Dispatcher.BeginInvoke(new Action(()=>ui.EnqueueStream(text)))))
+                    {
+                        if(incoming!=null)ui.EnqueueStream(incoming);
+                        incoming=null;
+                        return app.Run(ui.Window);
+                    }
                 }
                 catch (Exception ex)
                 {
@@ -149,7 +163,7 @@ namespace Aurora
             {
                 string page=pageNames[i]; On(navNames[i],()=>Navigate(page));
             }
-            LinkMedia(); LinkSettings(); LinkControls();
+            LinkMedia(); LinkSettings(); LinkControls(); LinkStreams();
             Window.PreviewKeyDown+=Keys;
             Window.Closing+=(s,e)=>Shutdown();
             Window.Loaded+=async (s,e)=>await Safe(Initialize);
@@ -167,7 +181,7 @@ namespace Aurora
             tick.Start();
             Report("正在校验播放环境…");
             officialValid=await Task.Run(()=>Components.Valid(Components.Player));
-            if (State.Engine==Engine.Neural && !PrivateImport.NeuralReady) State.Engine=Engine.Aurora;
+            if (State.Engine==Engine.Neural) State.Engine=Engine.Aurora;
             if (State.Engine==Engine.Local && !File.Exists(State.LocalExe)) State.Engine=Engine.Aurora;
             if (!officialValid && State.Engine!=Engine.Local)
                 State.Engine=File.Exists(State.LocalExe)?Engine.Local:Engine.Aurora;
@@ -187,6 +201,8 @@ namespace Aurora
         void Compact()
         {
             bool small=Window.ActualHeight<685;
+            El("SearchArea").Width=Window.ActualWidth<1015?104:158;
+            Show("NetworkLabel",Window.ActualWidth>=1015);
             Show("Quick",!small || !HasRecent());
             if (El("Shelf").Visibility==Visibility.Visible && Window.ActualHeight<760) Show("Quick",false);
             Text("HeroTitle").FontSize=small?32:42;
@@ -255,7 +271,7 @@ namespace Aurora
         void Shutdown()
         {
             if (closing) return;
-            closing=true; tick.Stop(); persist.Stop();
+            closing=true; tick.Stop(); persist.Stop(); streams.Clear(); ClearStreamInput();
             if (acquisition!=null) acquisition.Cancel();
             Player.Dispose(); Save();
         }
@@ -280,6 +296,11 @@ namespace Aurora
                             await Detect(State.Engine==Engine.Local ? Engine.Local : Engine.Aurora);
                     }
                 }
+                if (Ready && !Checking && !installing && !Player.Busy && !setupShown && !openingStream && streams.Count>0)
+                {
+                    if(Profile==null) { ShowSetup(); return; }
+                    await OpenStream(streams.Dequeue(),null,"");
+                }
                 if (pendingFilm!=null && Ready && !Player.Busy && !Checking && !installing && !setupShown && Profile!=null)
                     await StartFilm(pendingFilm);
                 if (Page=="Home" && State.Rotate && now-lastWall>30 && !setupShown) ShiftWall(1);
@@ -296,7 +317,7 @@ namespace Aurora
                         Player.Remember();
                         PaintStatus();
                         if (now-lastSave>7) Save();
-                        if (Player.Last.End && !atEnd)
+                        if (Player.Last.End && !Player.NetworkInterrupted && !atEnd)
                         {
                             atEnd=true;
                             if (State.AutoNext) await PlayNext(true);
@@ -309,8 +330,11 @@ namespace Aurora
                         Text("Live").Text="播放窗口已结束"; Text("Fps").Text="";
                     }
                 }
-                if (Page=="Player" && Player.Running && !Player.Busy && now-lastNotice>4 && Player.Applied!=null)
+                if (Page=="Player" && Player.Running && !Player.Busy && now-lastNotice>4)
                 {
+                    string network=Player.NetworkStatus;
+                    if(network.Length>0){Text("Notice").Text=network;Text("Notice").ToolTip=network;return;}
+                    if(Player.Applied==null)return;
                     string reason=Player.Applied.Reason;
                     Text("Notice").Text=Player.Engine==Engine.Neural ? Player.Neural :
                         !String.IsNullOrEmpty(reason)?reason: State.For(Player.Current).Scene==Scene.Auto ?

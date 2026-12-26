@@ -11,3 +11,5 @@ LICENSE -text
 *.ico binary
 *.png binary
 *.jpg binary
+# Preserve the historical byte representation of the archived 0.2 files.
+legacy/0.2/** -text

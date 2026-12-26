@@ -117,6 +117,8 @@ namespace Aurora
 
     public sealed class Film
     {
+        [ScriptIgnore] internal NetworkMedia Network { get; set; }
+        [ScriptIgnore] internal string ResumeId { get; set; }
         public string Path { get; set; }
         public double Position { get; set; }
         public double Duration { get; set; }
@@ -133,7 +135,7 @@ namespace Aurora
         public List<string> ExtraAudio { get; set; }
         public Film() { ExtraAudio = new List<string>(); ExtraSubs = new List<string>(); }
         public double Resume() { return Position >= 2 && (Duration <= 0 || Position < Duration - 3) ? Position : 0; }
-        public string Title() { return System.IO.Path.GetFileNameWithoutExtension(Path); }
+        public string Title() { return Network==null ? System.IO.Path.GetFileNameWithoutExtension(Path) : "网络视频"; }
         public string Detail()
         {
             return System.IO.Path.GetExtension(Path).TrimStart('.').ToUpperInvariant() +
@@ -143,7 +145,7 @@ namespace Aurora
         }
     }
 
-    public sealed class Library
+    public sealed partial class Library
     {
         public List<Film> Films { get; set; }
         public Preferences Defaults { get; set; }
@@ -210,7 +212,12 @@ namespace Aurora
             }
             return new Library();
         }
-        public void Save(string file) { Files.Write(file, Json.Encode(this), true); }
+        public void Save(string file)
+        {
+            var persistent=(Library)MemberwiseClone();
+            persistent.Films=Films.Where(f=>f!=null && f.Network==null && Files.Video(f.Path)).ToList();
+            Files.Write(file,Json.Encode(persistent),true);
+        }
     }
 }
 

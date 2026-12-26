@@ -32,7 +32,7 @@ namespace Aurora
             }
             if (Profile==null) { pendingFilm=film; ShowSetup(); return; }
             pendingFilm=null;
-            if (!File.Exists(film.Path)) { Report("影片路径不可用，已保留片库记录"); return; }
+            if (film.Network==null && !File.Exists(film.Path)) { Report("影片路径不可用，已保留片库记录"); return; }
             Navigate("Player"); Window.UpdateLayout();
             if (Player.Running && Player.Current==film)
             {
@@ -74,6 +74,15 @@ namespace Aurora
             }
             if (Player.Last!=null && Player.Last.End)
             {
+                if(Player.NetworkInterrupted)
+                {
+                    // Attempt to reopen the same film/relay at the last observed
+                    // position, not a seek to zero and not a fresh unauthenticated URL.
+                    if(await Player.Open(Player.Current,Player.Engine,Profile,Player.LastApi,true,Player.Session.Detached))
+                        await Player.Set("pause",false);
+                    else Report("网络媒体尚未恢复；请重新抓取该视频及音轨。");
+                    return;
+                }
                 await Player.Send("seek",0,"absolute+exact");
                 await Player.Set("pause",false); atEnd=false;
             }
@@ -173,7 +182,7 @@ namespace Aurora
         void UpdateTracks(PlaybackSample s)
         {
             var tracks=s.Raw.Seq("track-list").OfType<Map>().Where(t=>t.Str("type")=="audio" || t.Str("type")=="sub").ToArray();
-            string signature=String.Join(",",tracks.Select(t=>t.Str("type")+":"+t.Int("id")+":"+t.Str("title")+":"+t.Str("lang")+":"+t.Str("external-filename")));
+            string signature=String.Join(",",tracks.Select(t=>t.Str("type")+":"+t.Int("id")+":"+t.Str("lang")+":"+t.Str("codec")+":"+t.Yes("external")));
             foreach(string type in new[]{"audio","sub"})
             {
                 var menu=Combo(type=="audio"?"Audio":"Subtitle");
@@ -185,7 +194,7 @@ namespace Aurora
                     foreach(var t in list)
                     {
                         string id=t.Str("id");
-                        var fields=new[] {t.Str("lang"),t.Str("title"),t.Str("codec"),t.Yes("external")?"外挂":""}
+                        var fields=new[] {t.Str("lang"),Player.Current.Network==null?t.Str("title"):"",t.Str("codec"),t.Yes("external")?"外挂":""}
                             .Where(x=>!String.IsNullOrWhiteSpace(x));
                         string name=id+"  ·  "+String.Join(" / ",fields);
                         menu.Items.Add(new ComboBoxItem{Content=name.Length>28?name.Substring(0,27)+"…":name,Tag=t.Int("id"),ToolTip=name});
@@ -231,7 +240,10 @@ namespace Aurora
             vol.Value=State.Volume; Text("VolText").Text=Math.Round(State.Volume).ToString();
             vol.ValueChanged+=async (s,e)=>await Safe(()=>Volume(e.NewValue));
             var seek=Find<Slider>("Seek");
-            seek.PreviewMouseLeftButtonDown+=(s,e)=>{ dragging=true; };
+            // Slider handles track presses itself when IsMoveToPointEnabled is true.
+            seek.AddHandler(UIElement.PreviewMouseLeftButtonDownEvent,new MouseButtonEventHandler((s,e)=>{
+                if(seek.IsEnabled)dragging=true;
+            }),true);
             seek.AddHandler(UIElement.PreviewMouseLeftButtonUpEvent,new MouseButtonEventHandler(async (s,e)=>{
                 if (!dragging) return;
                 try { await Safe(Seek); } finally { dragging=false; }
@@ -253,13 +265,15 @@ namespace Aurora
             Key key=e.Key==Key.System ? e.SystemKey : e.Key;
             if(setupShown)
             {
-                if (key==Key.Escape) { if (acquisition!=null)acquisition.Cancel(); else HideSetup(); e.Handled=true; }
+                if(streamShown && key==Key.Enter) { e.Handled=true;await Safe(SubmitStream);return; }
+                if (key==Key.Escape) { if (streamShown)HideStream(); else if (acquisition!=null)acquisition.Cancel(); else HideSetup(); e.Handled=true; }
                 return;
             }
             string action=null;
             if (Keyboard.Modifiers==ModifierKeys.Control)
             {
                 if(key==Key.K) { Search.Focus(); Search.SelectAll(); e.Handled=true; return; }
+                if(key==Key.L)action="network";
                 if(key==Key.O)action="open";
                 if(key==Key.D8)action="anime";
                 if(key==Key.D9)action="classic";
@@ -301,16 +315,19 @@ namespace Aurora
         {
             switch(action)
             {
+                case "network":ShowStream();break;
                 case "open":await OpenMedia();break;
                 case "switch":await SwitchEngine();break;
                 case "motion":ToggleMotion();break;
                 case "rtx":
                     if(Profile==null || !Profile.Vsr || Player.Engine==Engine.Neural){ Report("当前没有可用的 RTX VSR 路线");break; }
-                    CurrentOptions.Rtx=CurrentOptions.Scene!=Scene.Auto || !CurrentOptions.Rtx;
-                    CurrentOptions.Scene=Scene.Auto; Changed(false);break;
+                    var prefs=EditOptions;
+                    if (prefs.Scene==Scene.Vsr) { prefs.Scene=Scene.Auto; prefs.Rtx=false; }
+                    else { prefs.Scene=Scene.Vsr; prefs.Motion=0; }
+                    Changed(false);break;
                 case "anime":case "classic":case "film":
-                    CurrentOptions.Scene=action=="anime"?Scene.Anime:action=="classic"?Scene.Classic:Scene.Film;
-                    CurrentOptions.Motion=0; Changed(false);break;
+                    EditOptions.Scene=action=="anime"?Scene.Anime:action=="classic"?Scene.Classic:Scene.Film;
+                    EditOptions.Motion=0; Changed(false);break;
                 case "pause":await TogglePlay();break;
                 case "louder":case "wheelup": ChangeVolume(State.Volume+5);break;
                 case "quieter":case "wheeldown": ChangeVolume(State.Volume-5);break;
@@ -344,7 +361,9 @@ namespace Aurora
                     Text("Time").Text=Files.Clock(s.Pos);
                     Find<Slider>("Seek").Value=s.Duration>0 && s.Pos>=0?10000*s.Pos/s.Duration:0;
                 }
-                Text("Duration").Text=Files.Clock(s.Duration);
+                Text("Duration").Text=s.Duration>0 ? Files.Clock(s.Duration) : "直播";
+                Find<Slider>("Seek").IsEnabled=s.Raw.Yes("seekable") && s.Duration>0;
+                Btn("Next").IsEnabled=Player.Current.Network==null;
                 if(!volumeBusy && !Find<Slider>("Volume").IsMouseCaptureWithin)
                 {
                     double volume=s.Raw.Num("volume",State.Volume);
@@ -354,6 +373,7 @@ namespace Aurora
                 if(!Combo("Speed").IsDropDownOpen)Combo("Speed").SelectedIndex=Array.IndexOf(Speeds,s.Speed);
                 var src=s.Input;
                 string source=src.Width+" × "+src.Height+"  "+src.Fps.ToString("0.##")+" fps";
+                double visible=src.DisplayW>0 && src.DisplayH>0 ? Math.Min(s.AreaW/src.DisplayW,s.AreaH/src.DisplayH) : 0;
                 string rate=Player.ActualFps>0 ? Player.ActualFps.ToString("0.0")+" fps" : s.Paused?"已暂停":"采样中";
                 string status=source+"   →   "+s.Outcome(p)+"   ·   "+s.Context;
                 Text("Live").Text=status; Text("Live").ToolTip=status;
@@ -369,7 +389,7 @@ namespace Aurora
                         (Math.Abs(src.Par-1)>.001?"  PAR "+src.Par.ToString("0.###"):"")+
                         "\n目标  "+target+(vpp!=""?"  "+vpp+"×":"")+
                         "\n滤镜输出  "+s.Size+(s.Rate>0?"  "+s.Rate.ToString("0.##")+" fps*":"")+
-                        "\n可见画面  "+s.RenderSize+
+                        "\n可见画面  "+s.RenderSize+(visible>0?"  "+visible.ToString("0.###")+"×":"")+
                         "\n显示  "+(Player.Screen==null?"待测":Player.Screen.Size+"  "+Player.Screen.Hz.ToString("0.##")+" Hz")+
                         "\n后端  "+s.Context+"  /  "+(s.Hwdec=="no"?"软解":s.Hwdec)+
                         "\n渲染  "+rate+"   ·   GPU "+s.GpuMs.ToString("0.00")+" ms"+

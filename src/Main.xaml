@@ -200,7 +200,7 @@
         </StackPanel>
         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
           <Border Background="#141E2B" CornerRadius="9" Height="36" Margin="0,0,13,0" BorderThickness="1" BorderBrush="#233147">
-            <Grid Width="182" Margin="12,0,10,0">
+            <Grid x:Name="SearchArea" Width="158" Margin="12,0,10,0">
               <TextBlock Text="&#xE721;" FontFamily="Segoe MDL2 Assets" FontSize="14" VerticalAlignment="Center" Foreground="#8D9DB4"/>
               <TextBlock x:Name="SearchHint" Text="搜索片库" Margin="25,0,0,0" Foreground="#8998AF" VerticalAlignment="Center" IsHitTestVisible="False"/>
               <TextBox x:Name="Search" Margin="23,0,19,0" Background="Transparent" BorderThickness="0" Foreground="#EFF8FE"
@@ -209,6 +209,12 @@
                 Padding="2" HorizontalAlignment="Right" Visibility="Collapsed" ToolTip="清空搜索"/>
             </Grid>
           </Border>
+          <Button x:Name="Network" ToolTip="粘贴网络直链或猫抓模板    Ctrl + L" Height="36" Padding="12,4" Margin="0,0,9,0">
+            <StackPanel Orientation="Horizontal">
+              <TextBlock Text="&#xE71B;" FontFamily="Segoe MDL2 Assets" FontSize="14" VerticalAlignment="Center"/>
+              <TextBlock x:Name="NetworkLabel" Text="网络" Margin="7,0,0,0"/>
+            </StackPanel>
+          </Button>
           <Button x:Name="Open" Style="{StaticResource Primary}" Height="36" ToolTip="打开本地视频    Ctrl + O">
             <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE710;" FontFamily="Segoe MDL2 Assets" FontSize="13" Margin="0,0,7,0" VerticalAlignment="Center"/>
               <TextBlock Text="打开影片"/></StackPanel>
@@ -376,7 +382,8 @@
                   <ComboBox x:Name="Cap" Margin="0,0,4,0" ToolTip="工作分辨率上限"/>
                   <ComboBox x:Name="Manual" Margin="4,0,0,0" ToolTip="可变倍率上限，固定 2× 模型只运行一次"/>
                 </UniformGrid>
-                <CheckBox x:Name="AllowVsr" Content="自动模式允许 RTX VSR"/>
+                <CheckBox x:Name="AutoNeural" Content="实拍自动尝试神经增强" ToolTip="仅本片。使用独立窗口，关闭补帧和 HDR 转换后生效。"/>
+                  <CheckBox x:Name="AllowVsr" Content="自动模式按需使用 RTX VSR"/>
                 <CheckBox x:Name="AllowHdr" Content="SDR 转 RTX HDR"/>
                 <TextBlock x:Name="RtxHint" Style="{StaticResource Small}" Margin="0,5,0,13"/>
                 <TextBlock Text="AI 补帧" FontWeight="SemiBold"/>
@@ -458,7 +465,8 @@
               </UniformGrid>
               <TextBlock x:Name="PolicyNote" Style="{StaticResource Small}" Margin="0,13,0,8"/>
               <WrapPanel>
-                <CheckBox x:Name="DefaultVsr" Content="自动模式允许 RTX VSR"/>
+                <CheckBox x:Name="DefaultNeural" Content="实拍自动尝试独立神经增强" ToolTip="仅低帧率 SDR，需要本机 ReShade。会改变画面风格。"/>
+              <CheckBox x:Name="DefaultVsr" Content="自动模式按需使用 RTX VSR"/>
                 <CheckBox x:Name="DefaultHdr" Content="SDR 转 RTX HDR"/>
                 <CheckBox x:Name="AutoNext" Content="自动连播下一集"/>
               </WrapPanel>
@@ -506,7 +514,7 @@
               <Button x:Name="Guide" Content="使用说明" DockPanel.Dock="Right"/>
               <Button x:Name="License" Content="开源许可" Margin="0,0,10,0" DockPanel.Dock="Right"/>
               <StackPanel>
-                <TextBlock Text="Aurora Player   0.3.0" FontSize="16" FontWeight="SemiBold"/>
+                <TextBlock Text="Aurora Player   0.4.0 RC2" FontSize="16" FontWeight="SemiBold"/>
                 <TextBlock Text="片库、播放偏好与缓存均保存在程序旁的 data 目录。" Style="{StaticResource Small}" Margin="0,6,0,0"/>
               </StackPanel>
             </DockPanel>
@@ -520,6 +528,57 @@
       <TextBlock x:Name="Notice" FontSize="13" Foreground="#A8BAD1" VerticalAlignment="Center" Text="正在读取本地设置…" TextTrimming="CharacterEllipsis"/>
     </DockPanel>
     <Grid x:Name="ProbeSlot" Grid.Row="1" Width="72" Height="40" HorizontalAlignment="Left" VerticalAlignment="Top" IsHitTestVisible="False" Visibility="Hidden"/>
+    <Grid x:Name="NetworkPane" Visibility="Collapsed" Grid.RowSpan="3" Background="#C4000811">
+      <Border Width="598" Background="#152030" CornerRadius="16" Padding="27,21" BorderBrush="#344458" BorderThickness="1" VerticalAlignment="Center" MaxHeight="{Binding ActualHeight,ElementName=Root}">
+        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+          <StackPanel Margin="0,0,7,0">
+            <StackPanel.Resources>
+              <Style TargetType="PasswordBox">
+                <Setter Property="Background" Value="#0C1523"/><Setter Property="Foreground" Value="#D1E8F6"/>
+                <Setter Property="CaretBrush" Value="#93EAD0"/><Setter Property="BorderBrush" Value="#344458"/>
+                <Setter Property="MaxLength" Value="65536"/><Setter Property="Padding" Value="10,7"/>
+              </Style>
+            </StackPanel.Resources>
+            <DockPanel>
+              <Button x:Name="CloseStream" DockPanel.Dock="Right" Style="{StaticResource Icon}" FontSize="14" Content="&#xE711;" ToolTip="关闭并清空输入"/>
+              <TextBlock Text="网络播放" FontSize="23" FontWeight="SemiBold"/>
+            </DockPanel>
+            <TextBlock Text="支持 HTTP(S) 直链、HLS 和猫抓 mpv:// 模板。仅打开可信且有权观看的内容。" Style="{StaticResource Small}" Margin="0,7,0,14" TextWrapping="Wrap"/>
+            <TextBlock Text="视频地址或猫抓链接" Margin="0,0,0,6"/>
+            <PasswordBox x:Name="StreamInput" AutomationProperties.Name="视频地址或猫抓链接"/>
+            <TextBlock Text="分离音轨（可选）" Margin="0,12,0,6"/>
+            <PasswordBox x:Name="AudioInput" AutomationProperties.Name="独立音轨地址"/>
+            <TextBlock Text="输入已遮挡，不写入片库。播放中再次提交纯音频链接可挂载音轨。" Style="{StaticResource Small}" Margin="0,6,0,11" TextWrapping="Wrap"/>
+            <DockPanel>
+              <TextBox x:Name="ResumeAlias" DockPanel.Dock="Right" Width="194" MaxLength="64" Padding="9,6" CaretBrush="White" Foreground="White" Background="#0C1523" BorderBrush="#344458" AutomationProperties.Name="跨次续播代号"/>
+              <StackPanel>
+                <TextBlock Text="续播代号（可选）"/>
+                <TextBlock Text="重开后填相同代号。仅保存摘要和进度。" Style="{StaticResource Small}" Margin="0,3,0,0"/>
+              </StackPanel>
+            </DockPanel>
+            <Border BorderBrush="#2A3B52" BorderThickness="0,1,0,0" Margin="0,15,0,11" Padding="0,12,0,0">
+              <StackPanel>
+                <DockPanel>
+                  <Button x:Name="ResolveStream" DockPanel.Dock="Right" Content="解析网页" Padding="11,5" Margin="8,0,0,0" ToolTip="用自备的 yt-dlp 获取公开页面的备选画质和音轨"/>
+                  <Button x:Name="BindResolver" DockPanel.Dock="Right" Content="选择工具" Padding="11,5"/>
+                  <TextBlock x:Name="ResolverHint" VerticalAlignment="Center" Style="{StaticResource Small}" TextWrapping="Wrap"/>
+                </DockPanel>
+                <ComboBox x:Name="StreamVariants" Visibility="Collapsed" Margin="0,9,0,0"/>
+              </StackPanel>
+            </Border>
+            <TextBlock x:Name="NetworkNote" Foreground="#AEDAD8" FontSize="13" TextWrapping="Wrap" Margin="0,1,0,12"/>
+            <DockPanel>
+              <Button x:Name="StartStream" DockPanel.Dock="Right" Content="开始播放" Style="{StaticResource Primary}" Margin="14,0,0,0"/>
+              <ComboBox x:Name="StreamEngine" VerticalAlignment="Center" MinWidth="208" HorizontalAlignment="Left" SelectedIndex="0">
+                <ComboBoxItem Content="跟随当前内核或猫抓指定"/>
+                <ComboBoxItem Content="常规内核"/>
+                <ComboBoxItem Content="本机 ReShade"/>
+              </ComboBox>
+            </DockPanel>
+          </StackPanel>
+        </ScrollViewer>
+      </Border>
+    </Grid>
     <Grid x:Name="Setup" Visibility="Collapsed" Grid.RowSpan="3" Background="#BF03060D">
       <Border Background="#152030" CornerRadius="17" Padding="30,25" BorderBrush="#344458" BorderThickness="1" Width="575" VerticalAlignment="Center">
         <StackPanel>

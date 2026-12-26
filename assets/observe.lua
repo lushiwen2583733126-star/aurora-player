@@ -22,6 +22,7 @@ binding("Ctrl+8","anime")
 binding("Ctrl+9","classic")
 binding("Ctrl+0","film")
 binding("Ctrl+o","open")
+binding("Ctrl+l","network")
 binding("SPACE","pause")
 binding("RIGHT","forward")
 binding("LEFT","back")
@@ -73,11 +74,11 @@ local function collect()
     for _, p in ipairs(passes.fresh or {}) do
         local desc = p.desc or ""
         nanos = nanos + (p.last or 0)
-        if desc:find("ArtCNN",1,true) then
+        if desc:find("ArtCNN",1,true) and desc:find("Depth-To-Space",1,true) then
             active.art = (desc:find("C4F16",1,true) and "light") or
-                         (desc:find("C4F32 DS",1,true) and "classic") or "art"
+                         (desc:find("C4F32 DS",1,true) and "classic") or (desc:find("C4F32 DN",1,true) and "clean") or "art"
         end
-        if desc:find("feature map 1",1,true) or desc:find("sub%-pixel convolution") then active.film = true end
+        if desc:find("sub%-pixel convolution") then active.film = true end
         if desc:find("Chroma From Luma",1,true) then active.cfl = true end
         if desc:find("SSimDownscaler",1,true) then active.ssim = true end
         if desc:find("Aurora detail",1,true) then active.detail = true end
@@ -90,3 +91,52 @@ end
 mp.add_periodic_timer(0.45,collect)
 
 
+
+-- Only collect summary statistics, before video filters. No image ever leaves mpv.
+local function analyse()
+    local image = mp.command_native({"screenshot-raw", "video", "bgr0"})
+    if not image or not image.data or not image.w or image.w < 64 or image.h < 64 then return nil end
+    local pix, stride, w, h = image.data, image.stride, image.w, image.h
+    if type(pix) ~= "string" or stride < w*4 or #pix < stride*h then return nil end
+    local function luma(i)
+        local b,g,r = string.byte(pix,i,i+2)
+        return (b*29+g*150+r*77)/256
+    end
+    local function ratio(a,b) return math.floor(a*10000/math.max(1,b)+.5)/10000 end
+    local n, useful, flat, soft, mid, hard, ridge, fine, dark = 0,0,0,0,0,0,0,0,0
+    local low,high,palette,colors=255,0,{},0
+    local step = math.max(2,math.floor(math.sqrt(w*h/6600)))
+    local bx,by=math.max(4,math.floor(.035*w)),math.max(4,math.floor(.05*h))
+    for y=by,h-by-1,step do
+        for x=bx,w-bx-1,step do
+            local i=y*stride+x*4+1
+            local c=luma(i)
+            n=n+1
+            local a,b,d,e=luma(i-8),luma(i+8),luma(i-2*stride),luma(i+2*stride)
+            local lo,hi=math.min(a,b,c,d,e),math.max(a,b,c,d,e)
+            local span=hi-lo
+            if c<18 then dark=dark+1 end
+            if (c>12 and c<246) or span>18 then
+                useful=useful+1
+                low,high=math.min(low,c),math.max(high,c)
+                if span<=3.25 then flat=flat+1 end
+                if span<=6 then soft=soft+1 end
+                if span>6 and span<32 then mid=mid+1 end
+                if span>=48 then hard=hard+1 end
+                if math.min(a,b)-c>28 or math.min(d,e)-c>28 then ridge=ridge+1 end
+                if math.abs(c-.25*(a+b+d+e))>2 and span<32 then fine=fine+1 end
+                local blue,green,red=string.byte(pix,i,i+2)
+                local key=math.floor(blue/16)+16*math.floor(green/16)+256*math.floor(red/16)
+                if not palette[key] then colors=colors+1;palette[key]=true end
+            end
+        end
+    end
+    return {w=w,h=h,pts=mp.get_property_number("time-pos",-1),useful=ratio(useful,n),
+        flat=ratio(flat,useful),soft=ratio(soft,useful),mid=ratio(mid,useful),hard=ratio(hard,useful),
+        ridge=ratio(ridge,useful),fine=ratio(fine,useful),dark=ratio(dark,n),palette=colors,range=math.floor(high-low)}
+end
+local function analyse_request()
+    local ok,result=pcall(analyse)
+    mp.set_property_native("user-data/aurora-content",(ok and result) or {unavailable=true})
+end
+mp.register_script_message("aurora-analyse",analyse_request)

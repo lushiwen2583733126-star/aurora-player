@@ -17,14 +17,14 @@ namespace Aurora
             "container-fps","estimated-vf-fps","frame-drop-count","decoder-frame-drop-count","display-fps",
             "current-vo","current-gpu-context","hwdec-current","video-dec-params","video-out-params",
             "video-target-params/gamma","osd-dimensions","video-format","video-frame-info/interlaced",
-            "user-data/aurora-key","user-data/aurora-render","vf","glsl-shaders","avsync","track-list",
+            "user-data/aurora-key","user-data/aurora-render","user-data/aurora-content","vf","glsl-shaders","avsync","track-list",
             "aid","sid","audio-delay","sub-delay","seekable","path","vo-configured","fullscreen"
         };
         public Map Raw, Metrics, Action, Output, OSD;
         public Source Input;
         public double Pos, Duration, Rate, Speed, Hz, ObservedAt, GpuMs;
         public int Drops, DecDrops, Frames, Epoch, Seeks, Generated, Seen, AreaW, AreaH;
-        public bool Paused, Waiting, End, HdrTarget;
+        public bool Paused, Waiting, End, HdrTarget, NeuralVerified;
         public string Context, Hwdec;
         public Map Filter(string label)
         {
@@ -83,7 +83,9 @@ namespace Aurora
         }
         public static async Task<PlaybackSample> Read(Mpv m)
         {
-            return new PlaybackSample(await m.Read(Keys), m.Stats);
+            var result=new PlaybackSample(await m.Read(Keys),m.Stats);
+            result.NeuralVerified=m.Reconstruction!=null && m.Reconstruction.Verified;
+            return result;
         }
         public void Fit(Surface d)
         {
@@ -100,6 +102,7 @@ namespace Aurora
         public bool Verified(Plan p)
         {
             if (p == null) return false;
+            if (p.Shader && (Filter("AuroraVfg")!=null || !Raw.Seq("glsl-shaders").Any())) return false;
             Map vf = Filter("AuroraVsr");
             Map pars = vf.Obj("params");
             switch (p.Route)
@@ -112,7 +115,9 @@ namespace Aurora
                         Math.Abs(Output.Int("h") - Input.Height*p.Scale) < 2 &&
                         (!p.Hdr || (pars.Yes("nvidia-true-hdr") && IsHdr(Output))) &&
                         Filter("AuroraVfg") == null;
-                case Route.Art: return vf == null && Metrics.Str("art") == "art";
+                case Route.Neural: return NeuralVerified && vf==null && Filter("AuroraVfg")==null;
+                case Route.Clean: return vf == null && Metrics.Str("art") == "clean";
+                case Route.Art: return vf == null && Metrics.Str("art") == (p.RestoreLines ? "classic" : "art");
                 case Route.Light: return vf == null && Metrics.Str("art") == "light";
                 case Route.Classic: return vf == null && Metrics.Str("art") == "classic";
                 case Route.Film: return vf == null && Metrics.Yes("film");
@@ -142,22 +147,22 @@ namespace Aurora
             if (engine == Engine.Neural) return "d3d11";
             if (info.Basic) return "basic";
             if (info.Vulkan && ((o.Motion > 0 && info.Motion && engine == Engine.Aurora) ||
-                o.Scene == Scene.Anime || o.Scene == Scene.Classic || o.Scene == Scene.Film ||
-                (o.Scene == Scene.Auto && (!info.Vsr || !o.Rtx)))) return "vulkan";
+                o.Scene == Scene.Anime || o.Scene == Scene.Classic || o.Scene == Scene.Clean || o.Scene == Scene.Film ||
+                (o.Scene == Scene.Auto && (!info.Vsr || !o.Rtx || (o.Aim==Aim.Window && !o.TrueHdr))))) return "vulkan";
             return info.D3D ? "d3d11" : "vulkan";
         }
         public static string ApiFor(Plan p, Probe info, string current)
         {
             if (p.Route == Route.Rtx || p.Route == Route.Neural) return "d3d11";
-            if (p.Route == Route.Motion || (p.Shader && info.Vulkan)) return "vulkan";
+            if (p.Route == Route.Motion || ((p.Shader || p.FastOutput) && info.Vulkan)) return "vulkan";
             return current;
         }
         public static string[] Shaders(Plan p)
         {
-            string name = p.Route == Route.Art ? "ArtCNN_C4F32" : p.Route == Route.Classic ? "ArtCNN_C4F32_DS" :
-                p.Route == Route.Light ? "ArtCNN_C4F16" : p.Route == Route.Film ? "FSRCNNX_x2_16-0-4-1" : "";
-            var files = name != "" ? new[] { name,"CfL_Prediction","SSimDownscaler" } :
-                p.Route == Route.Detail || p.AddDetail ? new[] { "Detail" } : new string[0];
+            string name = p.Route == Route.Art ? (p.RestoreLines?"ArtCNN_C4F32_DS":"ArtCNN_C4F32") : p.Route == Route.Classic ? "ArtCNN_C4F32_DS" :
+                p.Route == Route.Light ? "ArtCNN_C4F16" : p.Route == Route.Clean ? "ArtCNN_C4F32_DN" : p.Route == Route.Film ? "FSRCNNX_x2_16-0-4-1" : "";
+            var files = name != "" ? (p.Ssim ? new[] {name,"CfL_Prediction","SSimDownscaler"} : new[] {name,"CfL_Prediction"}) :
+                p.Route == Route.Detail ? new[] { "Detail" } : new string[0];
             return files.Select(f => Path.Combine(Files.Shaders, f + ".glsl")).ToArray();
         }
         public static string Vpp(Plan p)
@@ -178,6 +183,7 @@ namespace Aurora
         {
             // The --no-config process has no third-party filters to preserve.
             await m.Set("glsl-shaders",new string[0]);
+            await m.Set("scale-antiring",.6);
             await m.Command("vf","clr","");
             if (File.Exists(m.Stats)) File.Delete(m.Stats);
         }
@@ -195,6 +201,7 @@ namespace Aurora
                 if (m.Api != "vulkan") throw new IOException("VFG 需要 Vulkan");
                 await m.Command("vf","pre",Motion(p.Multiplier));
             }
+            if(p.RestoreLines) await m.Set("scale-antiring",1.0);
             var shaders = Shaders(p);
             if (shaders.Length != 0)
             {
@@ -225,7 +232,7 @@ namespace Aurora
 
     sealed class Health
     {
-        public double Time, Position, Speed, Expected, OutputFps;
+        public double Time, Position, Speed, Expected, OutputFps, GpuMs;
         public int Drops, Generates, Seeks;
         public bool Interrupted, Focused, Interpolating;
     }
@@ -234,10 +241,11 @@ namespace Aurora
     {
         Health start;
         double warmUntil, lastGood;
-        int bad;
+        int bad,good;
+        public bool Stable { get { return good>=15; } }
         public int DropDelta;
         public double Progress;
-        public void Reset(double now) { start=null; warmUntil=now+2.5; bad=0; lastGood=now; DropDelta=0; Progress=0; }
+        public void Reset(double now) { start=null; warmUntil=now+2.5; bad=good=0; lastGood=now; DropDelta=0; Progress=0; }
         public Fault Sample(Health current)
         {
             if (current.Interrupted || !current.Focused || current.Position < 0 || current.Speed <= 0)
@@ -261,7 +269,12 @@ namespace Aurora
             bool slow=Progress < .85;
             bool sparse=current.OutputFps > 0 && current.Expected > 0 && current.OutputFps < current.Expected*.77 &&
                         (Progress < .94 || DropDelta >= 2);
-            bad=losing || slow || sparse ? bad+1 : 0;
+            bool saturated=current.Expected>0 && current.GpuMs>0 && current.GpuMs*current.Expected>970 &&
+                            (DropDelta>=2 || Progress<.96);
+            bad=losing || slow || sparse || saturated ? bad+1 : 0;
+            good=bad==0 && current.Expected>0 && DropDelta==0 && Progress>=.965 && Progress<=1.05 &&
+                current.OutputFps>=current.Expected*.90 && current.GpuMs>0 && current.GpuMs*current.Expected<515 ?
+                good+1 : 0;
             start=current;
             if (stuck) return Fault.Stalled;
             if (bad>=2) return Fault.Overload;

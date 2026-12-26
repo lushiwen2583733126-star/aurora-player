@@ -102,12 +102,26 @@ namespace Aurora
         readonly Stopwatch clock = Stopwatch.StartNew();
         readonly Guard guard = new Guard();
         readonly RateMeter meter = new RateMeter();
+        ContentProbe content = new ContentProbe();
         Limits limits=new Limits();
         double changed, appliedAt, lastRequest, runningSince, checkAfter;
         string proposed;
         int slot=1, lastKey, failures;
-        bool busy, polling, disposed, apiFailed;
-        DateTime started;
+        bool polling, disposed, apiFailed, neuralBlocked;
+        double neuralStart;
+        public void RetryNeural(){neuralBlocked=false;}
+        readonly System.Threading.SemaphoreSlim controls=new System.Threading.SemaphoreSlim(1,1);
+        TaskCompletionSource<bool> changing;
+        bool busy
+        {
+            get {return changing!=null;}
+            set
+            {
+                if(value && changing==null)changing=new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+                if(!value && changing!=null){var done=changing; changing=null; done.TrySetResult(true);}
+            }
+        }
+
         public Mpv Session { get; private set; }
         public Film Current { get; private set; }
         public PlaybackSample Last { get; private set; }
@@ -116,6 +130,34 @@ namespace Aurora
         public string LocalPath { get { return state.LocalExe; } }
         public bool Busy { get { return busy || disposed; } }
         public bool Running { get { return Session != null && Session.Alive; } }
+        public bool NetworkInterrupted
+        {
+            get
+            {
+                var net=Current==null?null:Current.Network;
+                if(net==null || Last==null || !Last.End)return false;
+                // A failed speculative request (e.g. loading an invalid alternate
+                // audio) must not turn the genuine end of a finite video into a fault.
+                return net.TransferFailure>0 || (net.ActiveFailure>0 &&
+                    (Last.Duration<=0 || Last.Pos<Math.Max(Current.Duration,Last.Duration)-1));
+            }
+        }
+        public string NetworkStatus
+        {
+            get
+            {
+                var net=Current==null?null:Current.Network;
+                if(net==null)return "";
+                if(NetworkInterrupted)
+                {
+                    int code=net.TransferFailure>0?net.TransferFailure:net.ActiveFailure;
+                    return code==401 || code==403 || code==410 ?
+                        "网络连接或授权已失效，播放位置已保留。请重新抓取该视频。" :
+                        "网络媒体传输中断，未确认播完。已保留播放位置；请重试或重新抓取。";
+                }
+                return net.Recovering?"网络暂时中断，正在有限重试…":"";
+            }
+        }
         public double ActualFps { get { return meter.Fps; } }
         public int RecentDrops { get { return guard.DropDelta; } }
         public double Progress { get { return guard.Progress; } }
@@ -148,7 +190,8 @@ namespace Aurora
             if (Current == null || Last == null || Last.Pos<0 || Last.Waiting) return;
             var f=Current;
             f.Duration=Last.Duration;
-            f.Position=Last.End || (f.Duration>0 && Last.Pos>=f.Duration-3) ? 0 : Math.Round(Last.Pos,3);
+            f.Position=!NetworkInterrupted && (Last.End || (f.Duration>0 && Last.Pos>=f.Duration-3)) ? 0 : Math.Round(Last.Pos,3);
+            if(f.Network!=null)state.RememberNetwork(f);
             f.W=Last.Input.Width; f.H=Last.Input.Height; f.Fps=Last.Input.Fps;
             f.Audio=Snapshot.Selected(Last.Raw,"audio");
             f.Subtitle=Snapshot.Selected(Last.Raw,"sub");
@@ -164,15 +207,36 @@ namespace Aurora
             var previous=Current;
             var newSession=(Mpv)null;
             bool resume=false, committed=false; Exception failure=null;
+            bool networkWasInterrupted=NetworkInterrupted;
+            int networkFailureBefore=film.Network==null?0:film.Network.TransferFailure;
             try
             {
                 Error="";
-                if (!File.Exists(film.Path) || !Files.Video(film.Path)) throw new IOException("找不到可播放的本地影片");
+                if (film.Network==null && (!File.Exists(film.Path) || !Files.Video(film.Path))) throw new IOException("找不到可播放的本地影片");
                 string exe=PathFor(engine);
                 if (!File.Exists(exe)) throw new IOException("该内核不存在，请在设置中检查");
                 if (engine == Engine.Neural && !PrivateImport.NeuralReady) throw new IOException("本机独立渲染组件不完整");
                 var wanted=state.For(film);
-                if (api == null) api=Renderer.Preferred(engine,info,wanted);
+                int neuralPercent=0;
+                bool neuralFull=false;
+                if(engine==Engine.Neural)
+                {
+                    var screen=surface();
+                    if(old!=null && previous==film && Last!=null)
+                    {
+                        if(!NeuralPolicy.Safe(Last.Input) || screen.Hdr) throw new IOException("请使用低帧率 SDR 片源和 SDR 输出");
+                        neuralFull=Last.OSD.Int("w")>=screen.Width-4 && Last.OSD.Int("h")>=screen.Height-4;
+                        if(!neuralFull){screen.Width=Math.Min(1920,screen.Width);screen.Height=Math.Min(1080,screen.Height);}
+                        neuralPercent=NeuralPolicy.Budget(Last.Input,screen,wanted);
+                    }
+                    else neuralPercent=100;
+                }
+                if (api == null)
+                {
+                    api=Renderer.Preferred(engine,info,wanted);
+                    if(previous==film && engine!=Engine.Neural && wanted.Scene==Scene.Auto &&
+                       content.Kind==PictureKind.Lines && info.Vulkan)api="vulkan";
+                }
                 bool same=old!=null && previous==film;
                 var snap=Snapshot.From(film,state);
                 if (old!=null)
@@ -197,9 +261,9 @@ namespace Aurora
                     wanted.Scene!=Scene.Original && engine==Engine.Aurora && info.Motion));
                 IntPtr target=separate ? IntPtr.Zero : view(next);
                 if (target==IntPtr.Zero && !separate) throw new IOException("视频区域还未就绪");
-                started=DateTime.UtcNow;
+
                 var attempts=new List<string> { api };
-                if (old==null && engine!=Engine.Neural)
+                if (old==null && engine!=Engine.Neural && film.Network==null)
                 {
                     if (api=="vulkan" && info.D3D) attempts.Add("d3d11");
                     else if (api=="d3d11" && info.Vulkan) attempts.Add("vulkan");
@@ -210,9 +274,27 @@ namespace Aurora
                     newSession=new Mpv(exe,engine,candidate);
                     try
                     {
-                        await newSession.Start(film.Path,target,snap.Position,snap.Speed,snap.Volume,snap.Mute);
-                        var picture=await newSession.Picture(snap.Position, engine==Engine.Neural ? 26 : 14);
-                        if (!Files.Same(picture.Str("path"),film.Path)) throw new IOException("目标内核返回了不同的影片");
+                        // Probe the duration first on a fresh capture. An expired alias must never
+                        // seek past EOF or jump into another video before the stream has been identified.
+                        double start=film.Network!=null && !same ? 0 : snap.Position;
+                        await newSession.Start(film.Path,target,start,snap.Speed,snap.Volume,snap.Mute,neuralFull ? new[]{"--fullscreen=yes"} : null,film.Network,neuralPercent);
+                        var picture=await newSession.Picture(start, engine==Engine.Neural ? 26 : 14);
+                        if (film.Network!=null)
+                        {
+                            if (picture.Str("path")!=film.Network.Video) throw new IOException("网络播放源不一致");
+                            await NetworkMedia.SelectAudio(newSession,film.Network.Audio);
+                            if (!same && snap.Position>0)
+                            {
+                                if(picture.Yes("seekable") && Math.Abs(film.Duration-picture.Num("duration"))<=1 &&
+                                    snap.Position<picture.Num("duration")-2)
+                                {
+                                    await newSession.Command("seek",snap.Position,"absolute+exact");
+                                    await newSession.Picture(snap.Position);
+                                }
+                                else snap.Position=0;
+                            }
+                        }
+                        else if (!Files.Same(picture.Str("path"),film.Path)) throw new IOException("目标内核返回了不同的影片");
                         break;
                     }
                     catch (Exception startError)
@@ -226,12 +308,18 @@ namespace Aurora
                 if (same) await newSession.Picture(snap.Position);
                 if (disposed) throw new OperationCanceledException();
                 var ready=await PlaybackSample.Read(newSession);
+                if(engine==Engine.Neural && (!NeuralPolicy.Safe(ready.Input) || surface().Hdr))
+                    throw new IOException("此片源或输出不适合神经增强");
                 if (same && Math.Abs(ready.Pos-snap.Position)>.45) throw new IOException("定位校验未通过");
                 if (!snap.Pause) await newSession.Set("pause",false);
                 if (disposed) throw new OperationCanceledException();
                 var toClose=Session;
                 Session=newSession; newSession=null; slot=next; committed=true;
-                Info=info; state.Engine=engine; Current=film; Last=ready;
+                Info=info; Current=film; Last=ready;
+                if(film.Network!=null && same && networkWasInterrupted && !ready.End &&
+                    networkFailureBefore==film.Network.TransferFailure)film.Network.ClearTransferFailure();
+                if (previous!=film){content=new ContentProbe();neuralBlocked=false;}
+                neuralStart=clock.Elapsed.TotalSeconds;checkAfter=0;
                 film.Viewed=DateTime.UtcNow.Ticks;
                 Applied=null; proposed=null; runningSince=0; lastKey=0; KeyPress=null; Neural="";
                 show(engine==Engine.Neural ? -1 : Session.Detached ? -2 : slot);
@@ -241,7 +329,8 @@ namespace Aurora
                     apiFailed=true; limits.NoBoost=true; limits.Reason="已回退至兼容输出";
                 }
                 if (toClose!=null) await Task.Run(() => toClose.Dispose());
-                message(same ? "已核对画面、位置和播放状态" : "已打开 " + Path.GetFileName(film.Path));
+                if (previous!=null && previous!=film && previous.Network!=null) previous.Network.Dispose();
+                message(same ? "已核对画面、位置和播放状态" : "已打开 " + film.Title());
                 return true;
             }
             catch (Exception caught) { failure=caught; }
@@ -258,7 +347,8 @@ namespace Aurora
                 }
                 if (!disposed)
                 {
-                    Error=Files.Brief(e)+(old!=null && old.Alive && !committed ? "，已保留原播放" : "");
+                    Error=(film.Network!=null ? "网络播放未完成，请检查链接、音轨或内核"+
+                        (film.Network.Failure>0 ? "（HTTP "+film.Network.Failure+"）" : "") : Files.Brief(e))+(old!=null && old.Alive && !committed ? "，已保留原播放" : "");
                     message(Error);
                 }
                 return false;
@@ -266,12 +356,33 @@ namespace Aurora
             finally { busy=false; Pending=""; }
         }
 
-        public async Task<bool> Send(params object[] command)
+        public async Task<bool> AttachNetworkAudio(CatStream audio)
         {
-            var m=Session;
-            if (Busy || m==null || !m.Alive) return false;
+            if (Busy || !Running || Current==null || Current.Network==null) return false;
+            busy=true;
             try
             {
+                await Current.Network.Attach(Session,audio);
+                Last=await PlaybackSample.Read(Session);
+                Remember(); Reconsider(false); message("已挂载并核对网络音轨");
+                return true;
+            }
+            catch (Exception) { Error="音轨加载失败，请检查来源与有效期"; message(Error); return false; }
+            finally { busy=false; }
+        }
+
+        public async Task<bool> Send(params object[] command)
+        {
+            var film=Current;
+            if(disposed || film==null)return false;
+            await controls.WaitAsync();
+            Mpv m=null;
+            try
+            {
+                // Keep pause/seek ordering across shader compilation and same-film renderer handoff.
+                while (busy && !disposed) await changing.Task;
+                if(disposed || Current!=film || !Running)return false;
+                m=Session;
                 await m.Command(command);
                 if ((string)command[0]=="seek" || (command.Length>1 && ((string)command[1]=="speed" || (string)command[1]=="pause")))
                     Reconsider(false);
@@ -282,11 +393,16 @@ namespace Aurora
                 if (m==Session && !disposed) { Error=Files.Brief(ex); message(Error); }
                 return false;
             }
+            finally { controls.Release(); }
         }
         public Task<bool> Set(string name,object value) { return Send("set_property",name,value); }
         void Fail(Plan plan,string reason)
         {
-            if (plan.Route==Route.Motion) limits.Motion=0;
+            if (plan.Route==Route.Motion)
+            {
+                limits.ReduceMotion(plan,reason,!apiFailed);
+                reason=limits.Reason;
+            }
             else if (plan.Route==Route.Rtx) limits.NoVsr=true;
             else limits.NoBoost=true;
             limits.Reason=reason;
@@ -321,13 +437,43 @@ namespace Aurora
                 Screen=d;
                 if (m.Engine==Engine.Neural && now>checkAfter)
                 {
-                    Neural=PrivateImport.NeuralStatus(started);
+                    var nr=m.Reconstruction;
+                    if(nr!=null){nr.Poll(); Neural=nr.State;s.NeuralVerified=nr.Verified;}
+                    else Neural="未取得神经渲染证据";
                     checkAfter=now+2;
                 }
                 var features=Info.Capabilities(m.Engine,d);
                 features.TargetHdr=s.HdrTarget;
                 if (m.Api=="basic") features.Gpu=false;
-                var plan=EnhancementPolicy.Decide(s.Input,d,state.For(Current),features,limits);
+                if (apiFailed || (!s.Raw.Yes("seekable") && m.Api!="vulkan")) features.Vulkan=false;
+                var preferences=state.For(Current);
+                // If both model budgets are exceeded and VSR is ineligible, a readback cannot
+                // affect the plan. Avoid synchronizing a high-rate GPU surface to the CPU.
+                bool skipReadback=preferences.Aim==Aim.Window && !preferences.TrueHdr && features.Vulkan &&
+                    d.Hz>=48 && s.Input.EffectiveFps>=48 && s.Input.Pixels*s.Input.EffectiveFps>125e6;
+                if (features.Gpu && !skipReadback && !(preferences.Motion>0 && features.Vfg &&
+                    EnhancementPolicy.MotionRate(s.Input,d,preferences,limits)>0))
+                {
+                    await content.Observe(m,s,preferences,now);
+                    if (Busy || Session!=m) return;
+                }
+                if(m.Engine!=Engine.Neural && !neuralBlocked && preferences.NeuralMode>0 && !s.Interrupted &&
+                    s.Raw.Yes("seekable") && Info.RtxCandidate && PrivateImport.NeuralReady &&
+                    NeuralPolicy.Wants(preferences,s.Input,d,limits) && (preferences.NeuralMode==2 || NeuralPolicy.Enabled()))
+                {
+                    neuralBlocked=true;
+                    if(await Open(Current,Engine.Neural,Info,"d3d11",true,true))return;
+                    limits.Reason="独立增强不可用，已保留标准播放";
+                    return;
+                }
+                if(m.Engine==Engine.Neural && !s.Interrupted && s.Input.Ready && s.Raw.Yes("seekable") &&
+                    now-neuralStart>2 && (!NeuralPolicy.Safe(s.Input) || d.Hdr ||
+                    (runningSince>0 && now-runningSince>16 && m.Reconstruction!=null &&
+                     (m.Reconstruction.Disabled ? preferences.NeuralMode==1 : m.Reconstruction.ConfirmationTimedOut))))
+                {
+                    await LeaveNeural("未满足安全条件或未检测到神经求值");return;
+                }
+                var plan=EnhancementPolicy.Decide(s.Input,d,preferences,features,limits);
                 if (s.Waiting || s.End || !s.Input.Ready || d.ViewW<=0 || d.ViewH<=0) { guard.Reset(now); return; }
                 if (proposed!=plan.Key) { proposed=plan.Key; changed=now; }
                 bool needsChange=Applied==null || Applied.Key!=plan.Key;
@@ -336,6 +482,7 @@ namespace Aurora
                     bool immediate=s.Input.Hdr || Applied==null && now-lastRequest>.10;
                     if (!immediate && (now-changed<.48 || now-lastRequest<.32)) return;
                     string api=Renderer.ApiFor(plan,Info,m.Api);
+                    if(!s.Raw.Yes("seekable") && plan.Shader && m.Api=="d3d11")api=m.Api;
                     bool separate=plan.Route==Route.Motion || m.Engine==Engine.Neural;
                     if (api!=m.Api || m.Detached!=separate)
                     {
@@ -371,10 +518,10 @@ namespace Aurora
                     return;
                 }
                 Applied=plan;
-                if (!plan.Enhanced) return;
+                if (!plan.Enhanced && !limits.CanRecover && plan.Route!=Route.Neural) return;
                 double active=runningSince==0 ? 0 : now-runningSince;
                 bool missingMotion=plan.Route==Route.Motion && s.Filter("AuroraVfg")==null;
-                if ((now-appliedAt>2 && (missingMotion || plan.Route!=Route.Motion) ||
+                if (plan.Enhanced && (now-appliedAt>2 && (missingMotion || plan.Route!=Route.Motion) ||
                     (plan.Route==Route.Motion && active>7)) && !s.Verified(plan))
                 {
                     busy=true;
@@ -387,11 +534,18 @@ namespace Aurora
                     return;
                 }
                 var fault=guard.Sample(new Health { Time=now, Position=s.Pos, Speed=s.Speed, Expected=s.Input.EffectiveFps*plan.Multiplier,
-                    OutputFps=meter.Fps, Drops=s.TotalDrops, Generates=s.Generated, Seeks=s.Seeks,
+                    OutputFps=meter.Fps, GpuMs=s.GpuMs, Drops=s.TotalDrops, Generates=s.Generated, Seeks=s.Seeks,
                     Interrupted=s.Interrupted, Focused=foreground, Interpolating=plan.Route==Route.Motion });
-                if (fault!=Fault.None)
+                if (limits.CanRecover && guard.Stable && fault==Fault.None)
                 {
-                    if (fault==Fault.Stalled) { limits.Motion=0; limits.Reason="未检测到持续生成，已暂停补帧"; }
+                    limits.Recover(); guard.Reset(now); proposed=null; message(limits.Reason);
+                }
+                if(fault!=Fault.None && plan.Route==Route.Neural && s.Raw.Yes("seekable") && now-neuralStart>9)
+                {await LeaveNeural("独立渲染持续掉帧");return;}
+                if (fault!=Fault.None && plan.Enhanced)
+                {
+                    if (fault==Fault.Stalled && plan.Route==Route.Motion)
+                        limits.ReduceMotion(plan,"未检测到持续生成");
                     else limits.Reduce(plan);
                     message(limits.Reason);
                     guard.Reset(now); proposed=null;
@@ -409,6 +563,16 @@ namespace Aurora
             if (recoverReason!=null) await Recover(m,recoverReason);
         }
 
+        async Task LeaveNeural(string why)
+        {
+            neuralBlocked=true;
+            neuralStart=clock.Elapsed.TotalSeconds;
+            if(await Open(Current,state.Engine==Engine.Local?Engine.Local:Engine.Aurora,Info,null,true,false))
+            {
+                limits.Reason=why+"，已恢复标准播放"; message(limits.Reason);
+            }
+            else neuralStart+=30;
+        }
         async Task Recover(Mpv m,string reason)
         {
             if (m!=Session || disposed) return;
@@ -418,7 +582,10 @@ namespace Aurora
             await Task.Run(()=>m.Dispose());
             if (retry)
             {
-                failures++; limits.NoBoost=true; limits.Reason="增强异常退出，已回退至普通渲染";
+                failures++;
+                if (Applied.Route==Route.Motion)
+                    limits.ReduceMotion(Applied,"补帧内核异常退出",false);
+                limits.NoBoost=true; limits.Reason="增强异常退出，已回退至普通渲染";
                 if (await Open(Current,m.Engine,Info,Info.D3D ? "d3d11" : "auto",true,false)) return;
             }
             Error=reason; message(reason);
@@ -427,7 +594,8 @@ namespace Aurora
         public string TakeKey() { string result=KeyPress; KeyPress=null; return result; }
         public void Dispose()
         {
-            disposed=true; Remember();
+            disposed=true; busy=false; Remember();
+            if(Current!=null && Current.Network!=null)Current.Network.Dispose();
             Mpv.StopAll();
         }
     }

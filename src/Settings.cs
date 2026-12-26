@@ -23,6 +23,16 @@ namespace Aurora
         static readonly double[] Speeds={.5,.75,1,1.25,1.5,1.75,2};
         static string FactorLabel(double n) { return n==0 ? "自动倍率" : n.ToString("0.##")+"×"; }
         Preferences CurrentOptions { get { return State.For(Player.Current); } }
+        // Playback controls always copy on first edit. Only home/settings change global defaults.
+        Preferences EditOptions
+        {
+            get
+            {
+                Film film=Player.Current;
+                if (film==null) return State.Defaults;
+                return film.Custom ?? (film.Custom=State.Defaults.Copy());
+            }
+        }
         void Options(string name,IEnumerable<string> items,Action<int> handler)
         {
             var box=Combo(name);
@@ -35,7 +45,7 @@ namespace Aurora
         }
         void Choices(bool global)
         {
-            Func<Preferences> get=()=>global ? State.Defaults : CurrentOptions;
+            Func<Preferences> get=()=>global ? State.Defaults : EditOptions;
             Options(global?"DefaultScene":"MorePreset",SceneNames,i=>{ get().Scene=(Scene)i; Changed(global); });
             Options(global?"DefaultAim":"Aim",Aims,i=>{ get().Aim=(Aim)i; Changed(global); });
             Options(global?"DefaultCap":"Cap",Ceilings.Select(x=>x==0?"自动上限":x+"p"),i=>{ get().Ceiling=Ceilings[i]; Changed(global); });
@@ -47,13 +57,15 @@ namespace Aurora
         void LinkSettings()
         {
             Choices(true); Choices(false);
+            ToggleOption("DefaultNeural",on=>{State.Defaults.NeuralMode=on?1:0;Player.RetryNeural();Changed(true);});
+            ToggleOption("AutoNeural",on=>{EditOptions.NeuralMode=on?1:0;Player.RetryNeural();Changed(false);});
             ToggleOption("Custom",on=>{
                 if(Player.Current==null)return;
                 Player.Current.Custom=on?State.Defaults.Copy():null;
                 Changed(false);
             });
             ToggleOption("AutoNext",on=>{ State.AutoNext=on; Dirty(); });
-            Options("Preset",SceneNames,i=>{ CurrentOptions.Scene=(Scene)i; Changed(false); });
+            Options("Preset",SceneNames,i=>{ EditOptions.Scene=(Scene)i; Changed(false); });
             Options("Engine",Engines,async i=>await Safe(()=>SelectEngine((Engine)i)));
             Options("Speed",Speeds.Select(v=>v.ToString("0.##")+"×"),async i=>await Safe(async ()=>{
                 if (Player.Busy) { UpdateOptions(); return; }
@@ -100,12 +112,16 @@ namespace Aurora
         {
             if (Player.Busy || Profile==null || !Profile.Motion || Player.Engine!=Engine.Aurora || CurrentOptions.Scene==Scene.Original)
             { Report("当前模式不可补帧，详情见画质与音轨"); return; }
-            CurrentOptions.Motion=CurrentOptions.Motion==0?1:0; Changed(false);
+            EditOptions.Motion=CurrentOptions.Motion==0?1:0; Changed(false);
         }
         void FillOptions(bool global)
         {
             var p=global?State.Defaults:CurrentOptions;
             bool regular=global || Player.Engine!=Engine.Neural;
+            var nr=Box(global?"DefaultNeural":"AutoNeural");
+            nr.IsChecked=p.NeuralMode==1;
+            nr.IsEnabled=regular && (global || Player.Current!=null) && (p.NeuralMode==1 ||
+                (PrivateImport.NeuralReady && Profile!=null && Profile.RtxCandidate && (p.Scene==Scene.Auto || p.Scene==Scene.Film)));
             bool enhanced=regular && p.Scene!=Scene.Original;
             string[] controls=global?new[]{"DefaultScene","DefaultAim","DefaultCap","DefaultManual","DefaultMotion"}:
                 new[]{"MorePreset","Aim","Cap","Manual","Motion"};
@@ -127,12 +143,15 @@ namespace Aurora
             CheckBox vsr=Box(global?"DefaultVsr":"AllowVsr"), hdr=Box(global?"DefaultHdr":"AllowHdr");
             vsr.IsChecked=p.Rtx; hdr.IsChecked=p.TrueHdr;
             vsr.IsEnabled=regular && p.Scene==Scene.Auto && Profile!=null && Profile.Vsr;
-            hdr.IsEnabled=vsr.IsEnabled && p.Rtx && Profile.TrueHdr && monitor!=null && monitor.Hdr;
+            hdr.IsEnabled=(vsr.IsEnabled && p.Rtx || regular && p.Scene==Scene.Vsr && Profile!=null && Profile.Vsr) && Profile.TrueHdr && monitor!=null && monitor.Hdr;
             vsr.ToolTip=Profile==null ? "请先检测播放环境" : Profile.RtxStatus;
             hdr.ToolTip=hdr.IsEnabled ? "确认原生显示信号支持 HDR 后才会启用" : "需要通过 RTX 检测并使用已开启 HDR 的显示器与对应视频输出";
             Text(global?"DefaultHint":"RtxHint").Text=Profile==null ? "安装或选择内核后检测 RTX 支持" :
-                p.Scene!=Scene.Auto ? "RTX 仅在自动适配下使用，不会与动漫或实拍模型叠加。" :
-                "RTX · " + Profile.RtxStatus + (p.Rtx && Profile.Vsr ? "。原生 HDR 与杜比视界自动跳过。" : "");
+                p.Scene==Scene.Vsr ? "优先 RTX VSR。不可用或不适合时保留位深并使用通用缩放。" :
+                p.Scene==Scene.Film ? "FSRCNNX 16 还原实拍细节。需要 NVIDIA 超分可选「RTX 影视」。" :
+                p.Scene==Scene.Clean ? "柔和抑制低码率噪点。线条偏软时可选「老番修复」。" :
+                p.Scene!=Scene.Auto ? "本场景不叠加 RTX。原生 HDR 和杜比视界优先保留源色彩。" :
+                "根据多帧线条和纹理选模型。仅连续纹理画面按需尝试 RTX · " + Profile.RtxStatus;
         }
         void UpdateOptions()
         {
@@ -151,13 +170,15 @@ namespace Aurora
                 }
                 Combo("Speed").SelectedIndex=Array.IndexOf(Speeds,State.Speed);
                 Combo("Preset").SelectedIndex=(int)CurrentOptions.Scene;
-                Combo("Preset").IsEnabled=Player.Engine!=Engine.Neural;
+                Combo("Preset").IsEnabled=Player.Current!=null && Player.Engine!=Engine.Neural;
                 bool custom=Player.Current!=null && Player.Current.Custom!=null;
-                Box("Custom").IsEnabled=Player.Current!=null && Player.Engine!=Engine.Neural;
+                bool online=Player.Current!=null && Player.Current.Network!=null;
+                Box("Custom").Content=online?"仅当前网络会话":"只为本片保存";
+                Box("Custom").IsEnabled=Player.Current!=null && !online && Player.Engine!=Engine.Neural;
                 Box("Custom").IsChecked=custom;
                 Box("AutoNext").IsChecked=State.AutoNext;
                 Box("Rotate").IsChecked=State.Rotate;
-                Text("Scope").Text=custom?"更改只用于当前影片。关闭后恢复全局默认。":"这里的修改也会用于其他未单独设置的影片。";
+                Text("Scope").Text=online?"画质调整不改变默认设置，网络地址不记入片库。":custom?"仅当前影片。关闭开关可恢复全局默认。":"跟随默认。这里的修改会自动只为本片保存。";
                 Combo("Preset").ToolTip=Text("Scope").Text;
                 Btn("QuickMotion").IsEnabled=Combo("Motion").IsEnabled && Profile!=null && Profile.Motion;
                 Btn("QuickMotion").ToolTip=Text("MotionHint").Text;
@@ -180,8 +201,8 @@ namespace Aurora
                     "D3D11 "+(Profile.D3D?"通过":"不可用")+"   ·   Vulkan "+(Profile.Vulkan?"通过":"不可用")+
                     "   ·   VSR 滤镜 "+(Profile.VpFilter?"支持":"未发现")+"   ·   VapourSynth 接口 "+(Profile.VS?"支持":"未发现")+
                     "\n"+Profile.RtxStatus+(Profile.Vsr?"   ·   RGB 平均差 "+Profile.MeanDiff.ToString("0.00")+" / 255":"");
-                Text("Badge").Text=monitor==null?"Aurora  0.3":monitor.Width+" × "+monitor.Height+
-                    (monitor.Hz>0?"   ·   "+monitor.Hz.ToString("0.##")+" Hz":"")+"    /    "+(Profile==null?"Aurora  0.3":Profile.Version);
+                Text("Badge").Text=monitor==null?"Aurora  0.4 RC2":monitor.Width+" × "+monitor.Height+
+                    (monitor.Hz>0?"   ·   "+monitor.Hz.ToString("0.##")+" Hz":"")+"    /    "+(Profile==null?"Aurora  0.4 RC2":Profile.Version);
                 Find<System.Windows.Shapes.Ellipse>("Signal").Fill=Profile==null?Color("#FFCE85"):Mint;
             }
             finally { uiSync=false; }
@@ -235,7 +256,15 @@ namespace Aurora
                     Navigate("Player"); Window.UpdateLayout();
                     if (!await Player.Open(Player.Current,kind,profile))return;
                 }
-                State.Engine=kind; Profile=profile; Player.Info=profile;
+                if(Player.Running)
+                {
+                    EditOptions.NeuralMode=kind==Engine.Neural?2:0;
+                    if(kind==Engine.Neural){EditOptions.Motion=0;EditOptions.TrueHdr=false;}
+                    Player.RetryNeural();
+                }
+                if((!Player.Running || Player.Current.Network==null) && kind!=Engine.Neural) State.Engine=kind;
+                if(!Player.Running && kind==Engine.Neural){Report("请先播放影片再选择独立增强");return;}
+                Profile=profile; Player.Info=profile;
                 if(!Player.Running) Report("已选择 "+Engines[(int)kind]);
                 Dirty();
             }

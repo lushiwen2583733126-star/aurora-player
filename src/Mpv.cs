@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.IO.Pipes;
+using System.Runtime.InteropServices;
 using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -57,6 +58,9 @@ namespace Aurora
     // No player logs, IPC data or private media names are written to a shared directory.
     sealed class Mpv : IDisposable
     {
+        [DllImport("kernel32.dll",SetLastError=true)]
+        static extern bool GetNamedPipeServerProcessId(Microsoft.Win32.SafeHandles.SafePipeHandle pipe,out int pid);
+        bool remote,loadFailed;
         static readonly ConcurrentDictionary<int,Mpv> Children = new ConcurrentDictionary<int,Mpv>();
         readonly SemaphoreSlim gate = new SemaphoreSlim(1,1);
         readonly string endpoint = "Aurora-" + Guid.NewGuid().ToString("N");
@@ -71,6 +75,7 @@ namespace Aurora
         public readonly string Exe, Api;
         public readonly Engine Engine;
         public readonly bool Probe;
+        public NeuralRun Reconstruction {get;private set;}
         public bool Detached { get; private set; }
         public int Id { get; private set; }
         public bool Alive
@@ -90,13 +95,19 @@ namespace Aurora
         }
 
         public async Task Start(string file, IntPtr host, double position, double speed, double volume, bool mute,
-                                IEnumerable<string> extras = null)
+                                IEnumerable<string> extras = null, NetworkMedia network = null,int neuralPercent=0)
         {
             Directory.CreateDirectory(Files.Cache);
             Directory.CreateDirectory(Files.Config);
             if (!File.Exists(Exe)) throw new FileNotFoundException("播放器内核不存在，请在设置中修复");
-            if (!Path.IsPathRooted(file) || !File.Exists(file)) throw new FileNotFoundException("找不到本地影片");
+            remote=network!=null;
+            if (remote)
+            {
+                if(network.Closed || !NetworkMedia.Loopback(network.Video))throw new IOException("网络播放会话不可用");
+            }
+            else if (!Path.IsPathRooted(file) || !File.Exists(file)) throw new FileNotFoundException("找不到本地影片");
             bool external = Engine == Engine.Neural;
+            if(external && neuralPercent>0)Reconstruction=new NeuralRun(neuralPercent);
             Detached = !Probe && host == IntPtr.Zero;
             var args = new List<string> {
                 "--no-config", "--player-operation-mode=cplayer", "--config-dir=" + Files.Config, "--load-scripts=no", "--no-ytdl",
@@ -106,7 +117,11 @@ namespace Aurora
                 "--volume-max=100", "--hwdec=" + (external ? "nvdec-copy" : Api == "vulkan" ? "d3d11va-copy" : Api == "basic" ? "no" : "auto-safe"),
                 "--gpu-shader-cache=yes", "--gpu-shader-cache-dir=" + Path.Combine(Files.Cache,"gpu"),
                 "--video-sync=audio", "--framedrop=vo", "--scale=ewa_lanczossharp", "--cscale=ewa_lanczos",
-                "--dscale=mitchell", "--linear-downscaling=no", "--scale-antiring=0.6", "--cscale-antiring=0.6",
+                "--dscale=mitchell", "--linear-downscaling=no", "--scale-antiring="+(external ? "0.35" : "0.6"), "--cscale-antiring=0.6",
+                "--dscale-antiring=0.6", "--correct-downscaling=yes", "--sigmoid-upscaling=yes",
+                "--dither-depth=auto","--hdr-compute-peak=yes","--target-colorspace-hint=auto",
+                "--deband=no","--deband-iterations=1","--deband-threshold=24","--deband-range=12","--deband-grain=0",
+                "--hr-seek-framedrop=no","--image-subs-hdr-peak=video","--slang=sc,chs,zh-cn,zh-hans,tc,cht,zh-hant,zh-hk,zh-mo,zh-tw",
                 "--screenshot-format=png", "--screenshot-png-compression=1", "--screenshot-high-bit-depth=no",
                 "--start=" + Json.Format(Math.Max(0, position)), "--speed=" + Json.Format(speed),
                 "--volume=" + Json.Format(volume), "--mute=" + (mute ? "yes" : "no"),
@@ -125,12 +140,28 @@ namespace Aurora
             {
                 args.Add("--script=" + Path.Combine(Files.Assets, "observe.lua"));
                 args.Add(Detached ? "--osc=yes" : "--osc=no");
-                if (Detached) args.Add("--geometry=1060x600");
+                if (Detached) args.Add(external && neuralPercent>0 ? "--geometry=1920x1080" : "--geometry=1060x600");
             }
             if (host != IntPtr.Zero) args.Add("--wid=" + host.ToInt64());
             if (extras != null) args.AddRange(extras);
-            args.Add("--"); args.Add(file);
+            if (remote)
+            {
+                const string protocols="http,tcp";
+                const string formats="mov,mp4,m4a,3gp,3g2,mj2,matroska,webm,mpegts,hls,flv,avi,aac,mp3,ogg,flac,wav,ac3,eac3,mpeg,asf,h264,hevc";
+                args.AddRange(new[]{"--idle=yes","--autoload-files=no","--load-unsafe-playlists=no","--ordered-chapters=no",
+                    "--cache-on-disk=no","--network-timeout=15","--demuxer=lavf","--sub-auto=no",
+                    "--title=Aurora Player","--force-media-title=网络视频","--msg-level=all=no",
+                    "--demuxer-lavf-o=protocol_whitelist=%"+protocols.Length+"%"+protocols+",format_whitelist=%"+formats.Length+"%"+formats});
+            }
+            else {args.Add("--");args.Add(file);}
             var info = Run.Info(Exe, args, external ? Path.GetDirectoryName(Exe) : Files.Config);
+            if (remote)
+            {
+                // mpv only ever contacts our own loopback listener, never send it to an HTTP proxy.
+                foreach(var key in new[]{"http_proxy","https_proxy","all_proxy"})
+                    info.EnvironmentVariables.Remove(key);
+                info.EnvironmentVariables["NO_PROXY"]="127.0.0.1,localhost";
+            }
             info.EnvironmentVariables["AURORA_STATS"] = Stats;
             info.EnvironmentVariables["AURORA_NATIVE"] = Detached ? "1" : "0";
             if (!Probe && Api == "vulkan" && Engine == Engine.Aurora && PrivateImport.VfgReady)
@@ -154,10 +185,14 @@ namespace Aurora
                 }
             });
             if (!Alive || !pipe.IsConnected) throw new IOException("内核未能启动或不支持当前输出模式");
+            int server;
+            if (!GetNamedPipeServerProcessId(pipe.SafePipeHandle,out server) || server!=Id)
+                throw new IOException("内核管道身份不匹配");
             reader = new StreamReader(pipe, Files.Utf8, false, 16384, true);
             writer = new StreamWriter(pipe, Files.Utf8, 8192, true) { NewLine = "\n" };
             var id = await Get("pid");
             if (Convert.ToInt32(id) != Id) throw new IOException("内核会话校验失败");
+            if (remote) await Command("loadfile",network.Video,"replace");
         }
 
         sealed class JavaSerializer
@@ -204,6 +239,7 @@ namespace Aurora
                 string line = await reader.ReadLineAsync().ConfigureAwait(false);
                 if (line == null) throw new EndOfStreamException("内核断开了播放会话");
                 Map msg = codec.Decode(line);
+                if(remote && msg.Str("event")=="end-file" && msg.Str("reason")=="error")loadFailed=true;
                 long index = (long)msg.Num("request_id", -1) - first;
                 if (index < 0 || index >= answers.Length || answers[index] != null) continue;
                 answers[index] = msg;
@@ -240,11 +276,12 @@ namespace Aurora
             {
                 var data = await Read("time-pos","video-dec-params","video-out-params","vo-configured","seeking","pause",
                                       "duration","current-vo","current-gpu-context","speed","path","seekable","eof-reached");
+                if(remote && loadFailed) throw new IOException("网络媒体打开失败");
                 last=String.Format("{0} VO={1} width={2} pos={3}/{4} seek={5}",Api,data.Yes("vo-configured"),data.Obj("video-out-params").Int("w"),data.Str("time-pos"),pos,data.Yes("seeking"));
                 if (data.Yes("vo-configured") && data.Obj("video-out-params").Int("w") > 0 &&
                     data.Value("time-pos") != null && !data.Yes("seeking"))
                 {
-                    if (Math.Abs(data.Num("time-pos") - pos) <= .45 || !data.Yes("seekable")) return data;
+                    if (Math.Abs(data.Num("time-pos") - pos) <= .45 || !data.Yes("seekable") || (remote && pos==0)) return data;
                     if (!sought) { await Command("seek", pos, "absolute+exact"); sought = true; }
                 }
                 await Task.Delay(70);
@@ -294,6 +331,7 @@ namespace Aurora
         {
             Mpv item;
             Children.TryRemove(Id, out item);
+            if(Reconstruction!=null){Reconstruction.Dispose();Reconstruction=null;}
             if (pipe != null) pipe.Dispose();
             if (process != null) process.Dispose();
             try { if (File.Exists(Stats)) File.Delete(Stats); if (File.Exists(Stats+".next")) File.Delete(Stats+".next"); }
