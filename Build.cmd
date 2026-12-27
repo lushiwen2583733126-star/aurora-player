@@ -21,6 +21,7 @@ for %%i in (licenses\*) do copy /y /b "%%i" "%bin%\licenses\" >nul || exit /b 1
 for %%i in (LICENSE README.md NOTICE.md VALIDATION.md) do if exist "%%i" copy /y "%%i" "%bin%\" >nul || exit /b 1
 if not exist "%bin%\tools\cat" mkdir "%bin%\tools\cat" || exit /b 1
 copy /y /b "tools\cat\bridge.py" "%bin%\tools\cat\" >nul || exit /b 1
+copy /y /b "tools\cat\protocol_launcher.py" "%bin%\tools\cat\" >nul || exit /b 1
 copy /y "docs\NETWORK.md" "%bin%\docs\" >nul || exit /b 1
 echo Built %bin%\Aurora.exe
 if /i "%~1"=="test" (

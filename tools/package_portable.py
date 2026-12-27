@@ -15,7 +15,7 @@ PORTABLE_FILES = (
     "assets/shaders/FSRCNNX_x2_16-0-4-1.glsl", "assets/shaders/SSimDownscaler.glsl",
     "docs/NETWORK.md", "licenses/COPYING.GPLv3", "licenses/COPYING.LGPLv3",
     "licenses/art-LICENSE", "licenses/cfl-LICENSE", "licenses/mpv-Copyright",
-    "tools/cat/bridge.py",
+    "tools/cat/bridge.py", "tools/cat/protocol_launcher.py",
 )
 
 def pack(build, dest, folder):

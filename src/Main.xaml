@@ -516,7 +516,7 @@
               <Button x:Name="Guide" Content="使用说明" DockPanel.Dock="Right"/>
               <Button x:Name="License" Content="开源许可" Margin="0,0,10,0" DockPanel.Dock="Right"/>
               <StackPanel>
-                <TextBlock Text="Aurora Player   0.4.0" FontSize="16" FontWeight="SemiBold"/>
+                <TextBlock Text="Aurora Player   0.4.1" FontSize="16" FontWeight="SemiBold"/>
                 <TextBlock Text="片库、播放偏好与缓存均保存在程序旁的 data 目录。" Style="{StaticResource Small}" Margin="0,6,0,0"/>
               </StackPanel>
             </DockPanel>

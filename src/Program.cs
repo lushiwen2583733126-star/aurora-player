@@ -20,9 +20,9 @@ using Microsoft.Win32;
 [assembly:AssemblyTitle("Aurora Player")]
 [assembly:AssemblyProduct("Aurora Player")]
 [assembly:AssemblyDescription("极光放映室 · 本地与网络播放 · 自适应画质增强")]
-[assembly:AssemblyInformationalVersion("0.4.0")]
-[assembly:AssemblyVersion("0.4.0.0")]
-[assembly:AssemblyFileVersion("0.4.0.0")]
+[assembly:AssemblyInformationalVersion("0.4.1")]
+[assembly:AssemblyVersion("0.4.1.0")]
+[assembly:AssemblyFileVersion("0.4.1.0")]
 [assembly:AssemblyCopyright("Aurora Player contributors, GPL-3.0-or-later")]
 
 namespace Aurora
