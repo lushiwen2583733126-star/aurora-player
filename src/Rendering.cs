@@ -128,6 +128,44 @@ namespace Aurora
             }
         }
 
+        internal string PolicyTarget(Plan p)
+        {
+            if(p==null || p.RequestedW<=0 || p.RequestedH<=0)return "等待显示区域";
+            string aim=p.TargetAim==Aim.Screen?"跟随显示器":p.TargetAim==Aim.UHD?"固定4K":"跟随窗口";
+            return aim+" · "+p.RequestedW+" × "+p.RequestedH;
+        }
+        internal string ModelOutput(Plan p)
+        {
+            if(p==null)return "检测中";
+            if(!Verified(p))return "未核验 · "+p.Name;
+            if(p.Shader)return p.Name+" · 2× 中间层 "+(Input.W*2)+" × "+(Input.H*2);
+            if(p.Route==Route.Rtx)return p.Name+" · 实测滤镜 "+Size;
+            if(p.Route==Route.Motion)return p.Name+" · "+Generated+" 生成帧，无空间超分";
+            if(p.Route==Route.Neural)return "ReShade · 求值已核验（内部比例见神经状态）";
+            if(p.Route==Route.Detail)return "边缘增强（不增加图像分辨率）";
+            return "无AI超分 · 常规显示缩放";
+        }
+
+        // All status is derived from the active renderer, not the requested preference.
+        internal string StatusOverlay(Plan p, double renderFps, Surface screen)
+        {
+            string source = Input.Width+" × "+Input.Height+" / "+Input.Fps.ToString("0.##")+" fps"+(Input.Hdr?" HDR":"");
+            double zoom = Input.DisplayW>0 && Input.DisplayH>0 ? Math.Min((double)AreaW/Input.DisplayW,(double)AreaH/Input.DisplayH) : 0;
+            string render = Paused ? "暂停" : renderFps>0 ? renderFps.ToString("0.0")+" fps" : "采样中";
+            var tracks = Raw.Seq("track-list").OfType<Map>().ToArray();
+            string audio = tracks.Any(t=>t.Str("type")=="audio" && t.Yes("selected")) ? "已选中" :
+                tracks.Any(t=>t.Str("type")=="audio") ? "未选中" : "无音轨";
+            return "Aurora 实时状态  [Tab 关闭]\n"+
+                "算法实况  "+ModelOutput(p)+"\n"+
+                "片源  "+source+"\n适配目标  "+PolicyTarget(p)+"\n"+
+                "内核滤镜输出  "+Size+(Rate>0?" / "+Rate.ToString("0.##")+" fps (估计)":"")+"\n"+
+                "最终可见画面  "+RenderSize+(zoom>0?" / "+zoom.ToString("0.###")+"×":"")+"    显示  "+
+                    (screen==null?"待测":screen.Size+" / "+screen.Hz.ToString("0.##")+" Hz")+"\n"+
+                "渲染  "+render+"    GPU "+GpuMs.ToString("0.00")+" ms    后端 "+Context+" / "+(Hwdec=="no"?"软解":Hwdec)+"\n"+
+                "掉帧  输出 "+Drops+" / 解码 "+DecDrops+"    音频 "+audio+"    同步 "+
+                    (Raw.Value("avsync")==null?"待测":(Raw.Num("avsync")*1000).ToString("0.0")+" ms")+(p!=null && !String.IsNullOrWhiteSpace(p.Reason)?"\n策略原因  "+p.Reason:"");
+        }
+
         public string Outcome(Plan p)
         {
             if (p == null) return "正在检测";
@@ -267,13 +305,14 @@ namespace Aurora
             Progress=advanced/(elapsed*current.Speed);
             bool losing=DropDelta >= Math.Max(4,elapsed*current.Expected*.05);
             bool slow=Progress < .85;
+            bool materialDrop=DropDelta>=Math.Max(4,elapsed*current.Expected*.035);
             bool sparse=current.OutputFps > 0 && current.Expected > 0 && current.OutputFps < current.Expected*.77 &&
-                        (Progress < .94 || DropDelta >= 2);
+                        (Progress < .94 || materialDrop);
             bool saturated=current.Expected>0 && current.GpuMs>0 && current.GpuMs*current.Expected>970 &&
-                            (DropDelta>=2 || Progress<.96);
+                            (materialDrop || Progress<.94);
             bad=losing || slow || sparse || saturated ? bad+1 : 0;
             good=bad==0 && current.Expected>0 && DropDelta==0 && Progress>=.965 && Progress<=1.05 &&
-                current.OutputFps>=current.Expected*.90 && current.GpuMs>0 && current.GpuMs*current.Expected<515 ?
+                current.OutputFps>=current.Expected*.90 && current.GpuMs>0 && current.GpuMs*current.Expected<800 ?
                 good+1 : 0;
             start=current;
             if (stuck) return Fault.Stalled;

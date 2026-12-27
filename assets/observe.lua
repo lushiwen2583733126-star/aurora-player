@@ -8,9 +8,12 @@ mp.observe_property("time-pos", "number", function(_, v)
     last = v
 end)
 mp.register_event("seek", function() seek = seek + 1 end)
+local recent = {}
 local function post(action)
     serial = serial + 1
-    mp.set_property_native("user-data/aurora-key", {id=serial, action=action})
+    recent[#recent+1] = {id=serial, action=action}
+    if #recent > 32 then table.remove(recent,1) end
+    mp.set_property_native("user-data/aurora-key", {id=serial, action=action, events=recent})
 end
 local function binding(key, action)
     mp.add_forced_key_binding(key, "aurora-"..action, function() post(action) end)
@@ -29,6 +32,27 @@ binding("LEFT","back")
 binding("UP","louder")
 binding("DOWN","quieter")
 binding("m","mute")
+binding("TAB","status")
+binding("F1","sub-delay-down")
+binding("F2","sub-delay-up")
+binding("F3","sub-prev")
+binding("F4","sub-next")
+binding("F5","audio-delay-down")
+binding("F6","audio-delay-up")
+binding("F7","audio-prev")
+binding("F8","audio-next")
+binding("F10","screenshot")
+binding("F11","full")
+binding("F12","sub-visible")
+binding("Ctrl+Shift+LEFT","chapter-prev")
+binding("Ctrl+Shift+RIGHT","chapter-next")
+binding("Shift+LEFT","seek-short-back")
+binding("Shift+RIGHT","seek-short-forward")
+binding("[","playlist-prev")
+binding("]","playlist-next")
+binding(".","frame-next")
+binding(",","frame-prev")
+binding("L","ab-loop")
 binding("f","full")
 binding("ESC","escape")
 binding("ENTER","enter")
@@ -40,6 +64,24 @@ if not native then
     binding("WHEEL_DOWN","wheeldown")
 end
 mp.register_script_message("switch-engine", function() post("switch") end)
+-- Dedicated ASS layer survives embedded/native fullscreen and does not replace the OSC.
+local overlay = mp.create_osd_overlay("ass-events")
+overlay.res_x, overlay.res_y = 1280, 720
+overlay.z = 100
+local function status(text)
+    if not text or text == "" then
+        overlay:remove()
+        mp.set_property_native("user-data/aurora-status-visible",false)
+        return
+    end
+    -- The input is generated renderer metrics, nevertheless neutralise ASS syntax.
+    text = text:gsub("[{}\\]", " "):gsub("\r",""):gsub("\n","\\N")
+    overlay.data = "{\\an7\\pos(20,18)\\fnMicrosoft YaHei UI\\fs21\\bord3\\shad1\\1c&HFFFFFF&\\3c&H101820&}" .. text
+    overlay:update()
+    mp.set_property_native("user-data/aurora-status-visible",true)
+end
+mp.register_script_message("aurora-status", status)
+mp.register_event("shutdown", function() overlay:remove() end)
 -- Track new GPU timing samples for the first fresh-frame pass. mpv retains a
 -- rolling window (up to 256 entries). A reset or an ambiguous match invalidates
 -- the interval. Redraws, filter fps and monitor refresh are separate quantities.

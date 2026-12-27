@@ -153,9 +153,37 @@ namespace Aurora
                 await OpenStream(plan.Choices.Last(),hint,alias);
             }
         }
+        async void ObserveAutoAudio(CatStream stream, NetworkMedia media)
+        {
+            try
+            {
+                if (!Player.Running || Player.Current.Network != media || !String.IsNullOrEmpty(media.Audio)) return;
+                var tracks = await Player.Session.Read("track-list");
+                if (tracks.Seq("track-list").OfType<Dictionary<string,object>>().Any(t=>t.Str("type")=="audio")) return;
+                if (!StreamResolver.Available(Resolver)) { Report("缺少本机选流工具，可点对应音轨挂载"); return; }
+                Report("正在为已抓取的纯视频查找匹配音轨…");
+                var plan = await StreamResolver.ResolveAsync(stream,Resolver);
+                var audio = StreamResolver.AutoAudioTrack(stream,plan);
+                if(closing || Player.Busy || !Player.Running || Player.Current.Network != media ||
+                   !String.IsNullOrEmpty(media.Audio) || streams.Any(t=>t.IsAudio)) return;
+                if(audio==null) { Report("未找到匹配音轨，可点对应音频条目挂载"); return; }
+                tracks = await Player.Session.Read("track-list");
+                if(closing || Player.Busy || !Player.Running || Player.Current.Network!=media ||
+                   !String.IsNullOrEmpty(media.Audio) || streams.Any(t=>t.IsAudio) ||
+                   tracks.Seq("track-list").OfType<Dictionary<string,object>>().Any(t=>t.Str("type")=="audio")) return;
+                await Player.AttachNetworkAudio(audio);
+            }
+            catch(Exception ex)
+            {
+                System.Diagnostics.Trace.TraceWarning("Auto audio: "+ex.GetType().Name);
+                if(!closing && Player.Current!=null && Player.Current.Network==media)
+                    Report("自动音轨解析未完成，可手动挂载对应音频");
+            }
+        }
+
         // In tests only, the caller can supply a relay scoped to one synthetic origin.
         // There is no command-line, URL or preference flag to enable local destinations.
-        internal async Task<bool> OpenStream(CatStream stream,string hint,string alias,StreamRelay transport=null)
+        internal async Task<bool> OpenStream(CatStream stream,string hint,string alias,StreamRelay transport=null,bool captured=false)
         {
             if(openingStream || closing || !Ready || Checking || Player.Busy || Profile==null)
             {if(transport!=null)transport.Dispose(); Report("请等待播放环境就绪");return false;}
@@ -185,6 +213,8 @@ namespace Aurora
                 Text("NowTitle").Text="网络视频";Text("NowTitle").ToolTip="链接和请求头仅用于当前网络会话";
                 atEnd=false;trackList="";UpdateOptions();PaintStatus();
                 if(neural && backend!=Engine.Neural)Report("本机扩展不可用，已选择常规内核");
+                if(captured && transport==null && StreamResolver.AutoAudioEligible(stream))
+                    ObserveAutoAudio(stream,media);
                 return true;
             }
             catch(Exception e)

@@ -31,6 +31,43 @@ namespace Aurora
         public static int Run()
         {
             checks = 0;
+            var sample = new PlaybackSample(new System.Collections.Generic.Dictionary<string,object> {
+                {"video-dec-params",new System.Collections.Generic.Dictionary<string,object>{{"w",1280},{"h",720},{"gamma","bt.1886"}}},
+                {"video-out-params",new System.Collections.Generic.Dictionary<string,object>{{"w",1280},{"h",720}}},
+                {"osd-dimensions",new System.Collections.Generic.Dictionary<string,object>{{"w",1920},{"h",1080}}},
+                {"container-fps",24.0},{"frame-drop-count",3},{"decoder-frame-drop-count",2},{"avsync",0.014}
+            },null);
+            string osd=sample.StatusOverlay(null,23.8,null);
+            Check(osd.Contains("1280 × 720") && osd.Contains("1920 × 1080") && osd.Contains("23.8 fps") &&
+                osd.Contains("无音轨") && osd.Contains("输出 3 / 解码 2") && osd.Contains("检测中"),"fullscreen overlay reports actual metrics");
+            var source = new Source{Width=1920,Height=1080,Fps=24,Ready=true,Par=1};
+            var prefs = new Preferences{Aim=Aim.Window,Scene=Scene.Anime};
+            var dev = new Features{Gpu=true,Vulkan=true};
+            var windowed=EnhancementPolicy.Decide(source,new Surface{Width=3840,Height=2160,ViewW=1920,ViewH=1080,Hz=60},prefs,dev,new Limits());
+            var fullscreenPlan=EnhancementPolicy.Decide(source,new Surface{Width=3840,Height=2160,ViewW=3840,ViewH=2160,Hz=60},prefs,dev,new Limits());
+            Check(windowed.Route==Route.Direct && windowed.RequestedW==1920 && windowed.RequestedH==1080 &&
+                fullscreenPlan.Shader && fullscreenPlan.RequestedW==3840 && fullscreenPlan.RequestedH==2160,
+                "window and fullscreen distinct fit target");
+            prefs.Ceiling=1080;
+            var capped=EnhancementPolicy.Decide(source,new Surface{Width=3840,Height=2160,ViewW=3840,ViewH=2160,Hz=60},prefs,dev,new Limits());
+            Check(capped.Route==Route.Direct && capped.RequestedH==1080,"manual cap not confused with 4K display");
+            string folder=System.IO.Path.Combine(System.IO.Path.GetTempPath(),"AuroraSibling-"+Guid.NewGuid().ToString("N"));
+            System.IO.Directory.CreateDirectory(folder);
+            var a=System.IO.Path.Combine(folder,"Episode 2.mp4");
+            var b=System.IO.Path.Combine(folder,"Episode 10.mp4");
+            var ep11=System.IO.Path.Combine(folder,"Episode 11.mp4");
+            var note=System.IO.Path.Combine(folder,"Episode 3.txt");
+            try
+            {
+                foreach(var f in new[]{a,b,ep11,note})System.IO.File.WriteAllText(f,"test");
+                Check(Files.SiblingVideo(b,-1)==a && Files.SiblingVideo(b,1)==ep11 && Files.SiblingVideo(ep11,1)==null,
+                    "same-directory natural playlist without pre-import");
+            }
+            finally
+            {
+                foreach(var f in new[]{a,b,ep11,note})System.IO.File.Delete(f);
+                System.IO.Directory.Delete(folder);
+            }
             string marker = Guid.NewGuid().ToString("N");
             string cookie = "sample=" + marker;
             string url = "https://media.example/film.mp4?tag=a+b&detail=%2B&sample=" + marker;
@@ -116,6 +153,14 @@ namespace Aurora
             Check(Choose(bili,high,track).Best.Url == raw && Choose(bili,high,track).Best.Audio == track.url,
                   "preserve captured rendition");
             Check(!Choose(bili,low).Resolved, "silent DASH without audio");
+            Check(StreamResolver.AutoAudioEligible(bili) && !StreamResolver.AutoAudioEligible(pair) &&
+                  !StreamResolver.AutoAudioEligible(CatStream.Parse(audio)) &&
+                  !StreamResolver.AutoAudioEligible(Capture(raw,"https://page.example/watch")), "auto audio only eligible DASH");
+            Check(StreamResolver.AutoAudioTrack(bili,ranked).Url == lossless.url && bili.Url == raw,
+                  "auto audio uses matching audio without changing captured video");
+            Check(StreamResolver.AutoAudioTrack(bili,Choose(bili,alien,wrong)) == null &&
+                  StreamResolver.AutoAudioTrack(bili,Choose(bili,low)) == null,
+                  "auto audio rejects mismatch and missing audio");
             var noTool = StreamResolver.ResolveAsync(bili, "").GetAwaiter().GetResult();
             Check(!noTool.Resolved && noTool.Best == bili && !StreamResolver.CheckAsync("").GetAwaiter().GetResult(), "optional tool");
             Check(!StreamResolver.Available("yt-dlp.exe") && !StreamResolver.Available(@"\\host\share\yt-dlp.exe"),

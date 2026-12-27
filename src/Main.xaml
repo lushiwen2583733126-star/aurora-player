@@ -383,6 +383,7 @@
                   <ComboBox x:Name="Manual" Margin="4,0,0,0" ToolTip="可变倍率上限，固定 2× 模型只运行一次"/>
                 </UniformGrid>
                 <CheckBox x:Name="AutoNeural" Content="实拍自动尝试神经增强" ToolTip="仅本片。使用独立窗口，关闭补帧和 HDR 转换后生效。"/>
+                  <CheckBox x:Name="QualityFirst" Content="画质优先 · 30–60fps 稳定时不预先降档"/>
                   <CheckBox x:Name="AllowVsr" Content="自动模式按需使用 RTX VSR"/>
                 <CheckBox x:Name="AllowHdr" Content="SDR 转 RTX HDR"/>
                 <TextBlock x:Name="RtxHint" Style="{StaticResource Small}" Margin="0,5,0,13"/>
@@ -436,7 +437,7 @@
               <ComboBox x:Name="Speed" Width="86" Margin="0,0,10,0" ToolTip="播放速度"/>
               <ComboBox x:Name="Preset" Width="132" Margin="0,0,9,0" ToolTip="画质场景"/>
               <Button x:Name="QuickMotion" Content="补帧  关" Padding="11,5" Margin="0,0,11,0"/>
-              <Button x:Name="Full" Style="{StaticResource Icon}" Content="&#xE740;" ToolTip="全屏    F 或双击画面"/>
+              <Button x:Name="Full" Style="{StaticResource Icon}" Content="&#xE740;" ToolTip="全屏    F 或双击画面；Tab 查看实时状态"/>
             </StackPanel>
             <Border/>
           </DockPanel>
@@ -466,7 +467,8 @@
               <TextBlock x:Name="PolicyNote" Style="{StaticResource Small}" Margin="0,13,0,8"/>
               <WrapPanel>
                 <CheckBox x:Name="DefaultNeural" Content="实拍自动尝试独立神经增强" ToolTip="仅低帧率 SDR，需要本机 ReShade。会改变画面风格。"/>
-              <CheckBox x:Name="DefaultVsr" Content="自动模式按需使用 RTX VSR"/>
+              <CheckBox x:Name="DefaultQualityFirst" Content="画质优先 · 30–60fps 稳定时不预先降档"/>
+                  <CheckBox x:Name="DefaultVsr" Content="自动模式按需使用 RTX VSR"/>
                 <CheckBox x:Name="DefaultHdr" Content="SDR 转 RTX HDR"/>
                 <CheckBox x:Name="AutoNext" Content="自动连播下一集"/>
               </WrapPanel>
@@ -514,7 +516,7 @@
               <Button x:Name="Guide" Content="使用说明" DockPanel.Dock="Right"/>
               <Button x:Name="License" Content="开源许可" Margin="0,0,10,0" DockPanel.Dock="Right"/>
               <StackPanel>
-                <TextBlock Text="Aurora Player   0.4.0 RC2" FontSize="16" FontWeight="SemiBold"/>
+                <TextBlock Text="Aurora Player   0.4.0" FontSize="16" FontWeight="SemiBold"/>
                 <TextBlock Text="片库、播放偏好与缓存均保存在程序旁的 data 目录。" Style="{StaticResource Small}" Margin="0,6,0,0"/>
               </StackPanel>
             </DockPanel>

@@ -125,7 +125,7 @@ namespace Aurora
                 "--screenshot-format=png", "--screenshot-png-compression=1", "--screenshot-high-bit-depth=no",
                 "--start=" + Json.Format(Math.Max(0, position)), "--speed=" + Json.Format(speed),
                 "--volume=" + Json.Format(volume), "--mute=" + (mute ? "yes" : "no"),
-                "--sub-auto=exact", "--audio-file-auto=no", "--osd-level=1",
+                "--sub-auto=fuzzy", "--audio-file-auto=no", "--osd-level=1",
                 "--osd-font=Microsoft YaHei UI", "--osd-font-size=28",
                 "--vo=" + (Api == "basic" ? "direct3d" : "gpu-next")
             };

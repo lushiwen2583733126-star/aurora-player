@@ -16,7 +16,7 @@ namespace Aurora
             count=0;
             var s=new Source{Ready=true,Width=1280,Height=720,Fps=30,Format="nv12"};
             var d=new Surface{Width=3840,Height=2160,ViewW=3840,ViewH=2160,Hz=160};
-            var p=new Preferences();var f=new Features{Vulkan=true,Gpu=true,Vsr=true,Vfg=true};
+            var p=new Preferences{QualityFirst=false};var f=new Features{Vulkan=true,Gpu=true,Vsr=true,Vfg=true};
             var l=new Limits();
             Func<Plan> plan=()=>EnhancementPolicy.Decide(s,d,p,f,l);
             var probe=new ContentProbe();
@@ -31,7 +31,23 @@ namespace Aurora
             s.Sampling=true;Check(!plan().Enhanced,"no processing while sampling");s.Sampling=false;
             Check(plan().Route!=Route.Rtx,"no automatic VSR on unknown");
             s.Kind=PictureKind.Lines;Check(plan().Route==Route.Art && !plan().Ssim,"HD anime");
-            s.Speed=2;Check(plan().Route==Route.Light,"light at 60");
+            s.Speed=2;Check(plan().Route==Route.Light,"balanced light at 60");
+            p.QualityFirst=true;Check(plan().Route==Route.Art,"quality first 720p60 tries full model");
+            s.Width=1920;s.Height=1080;s.Fps=60;s.Speed=1;
+            Check(plan().Route==Route.Art,"quality first 1080p60 tries full model");
+            l.Light=true;Check(plan().Route==Route.Light,"actual overload falls to light");
+            l.Light=false;p.Scene=Scene.Film;Check(plan().Route==Route.Film,"quality first 1080p60 film trial");
+            p.Scene=Scene.Auto;p.Motion=1;s.Fps=30;Check(plan().Multiplier==2,"quality-first auto motion caps 60");
+            p.Motion=0;p.QualityFirst=false;s.Width=1280;s.Height=720;s.Fps=30;s.Speed=2;
+            var portrait = new Plan { Route=Route.Rtx,Scale=2,TargetW=2160,TargetH=3840 };
+            var portraitLimit = new Limits();portraitLimit.Reduce(portrait);
+            Check(portraitLimit.ShortEdge==1440,"portrait RTX actually reduces one tier");
+            Check(!Playback.VerificationDue(new Plan{Route=Route.Art},false,20,0) &&
+                !Playback.VerificationDue(new Plan{Route=Route.Art},false,20,2) &&
+                Playback.VerificationDue(new Plan{Route=Route.Art},false,20,4),"verification needs actual foreground playback");
+            var qualityGuard=new Guard();qualityGuard.Reset(0);
+            Func<double,int,Fault> mild=(t,n)=>qualityGuard.Sample(new Health{Time=t,Position=t,Speed=1,Expected=60,OutputFps=60,GpuMs=16.4,Drops=n,Focused=true});
+            Check(mild(3,0)==Fault.None && mild(5,2)==Fault.None && mild(7,4)==Fault.None,"near deadline but native fps stable: no premature downgrade");
             s.Speed=1;s.Width=640;s.Height=480;s.Fps=24;
             Check(plan().Route==Route.Classic && Math.Abs(plan().Scale-4.5)<.001,"4:3 animation");
             p.Scene=Scene.Clean;Check(plan().Route==Route.Clean && Renderer.Shaders(plan()).All(File.Exists),"clean shader");

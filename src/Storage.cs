@@ -92,6 +92,27 @@ namespace Aurora
             var t = TimeSpan.FromSeconds(Math.Max(0, Math.Min(1e8, seconds)));
             return (t.TotalHours >= 1 ? ((int)t.TotalHours) + ":" : "") + t.Minutes.ToString("00") + ":" + t.Seconds.ToString("00");
         }
+        [System.Runtime.InteropServices.DllImport("shlwapi.dll",CharSet=System.Runtime.InteropServices.CharSet.Unicode)]
+        static extern int StrCmpLogicalW(string a,string b);
+        internal static string SiblingVideo(string path,int direction)
+        {
+            if(String.IsNullOrWhiteSpace(path) || !Path.IsPathRooted(path) || !File.Exists(path))return null;
+            try
+            {
+                string folder=Path.GetDirectoryName(path);
+                if((File.GetAttributes(folder)&FileAttributes.ReparsePoint)!=0)return null;
+                // Browse this one directory only, without adding every file to the permanent library.
+                var items=Directory.EnumerateFiles(folder).Where(Video)
+                    .Where(x=>(File.GetAttributes(x)&FileAttributes.ReparsePoint)==0).ToList();
+                items.Sort((a,b)=>{int c=StrCmpLogicalW(Path.GetFileName(a),Path.GetFileName(b));return c!=0?c:StringComparer.OrdinalIgnoreCase.Compare(a,b);});
+                int index=items.FindIndex(x=>String.Equals(x,path,StringComparison.OrdinalIgnoreCase));
+                int next=index+direction;
+                return index>=0 && next>=0 && next<items.Count?items[next]:null;
+            }
+            catch(IOException){return null;}
+            catch(UnauthorizedAccessException){return null;}
+            catch(ArgumentException){return null;}
+        }
         public static bool Video(string path)
         {
             return !String.IsNullOrWhiteSpace(path) && !path.Contains("://") &&

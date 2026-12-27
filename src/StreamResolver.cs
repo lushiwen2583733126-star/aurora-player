@@ -219,6 +219,28 @@ namespace Aurora
             return m.Success ? m.Groups[1].Value : Regex.Replace(file, @"-[0-9]+\.m4s$", "");
         }
 
+        // An automatic lookup is limited to a clicked Bilibili DASH video.
+        // The explicit page selector remains available for other public media.
+        internal static bool AutoAudioEligible(CatStream capture)
+        {
+            if (capture == null || capture.IsAudio || capture.AudioStream != null) return false;
+            Uri raw = Public(capture.Url), page = Public(PageFor(capture));
+            return raw != null && page != null && Bili(page) &&
+                   raw.AbsolutePath.EndsWith(".m4s", StringComparison.OrdinalIgnoreCase) &&
+                   Regex.IsMatch(raw.Segments.LastOrDefault() ?? "", @"^[0-9]+[-_]");
+        }
+
+        // Never substitute the original video. Rank has already matched its DASH
+        // content stem; enforce the stem again before accepting only its audio.
+        internal static CatStream AutoAudioTrack(CatStream capture, StreamPlan plan)
+        {
+            if (!AutoAudioEligible(capture) || plan == null || !plan.Resolved) return null;
+            string stem = Stem(new Uri(capture.Url));
+            return plan.Choices.Where(c => c.AudioStream != null &&
+                Stem(new Uri(c.Url)) == stem && Stem(new Uri(c.AudioStream.Url)) == stem)
+                .Select(c => c.AudioStream).FirstOrDefault();
+        }
+
         static bool SameFile(Uri a, Uri b)
         {
             return a != null && b != null && a.Scheme == b.Scheme &&

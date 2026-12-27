@@ -15,7 +15,7 @@ namespace Aurora
         static void Main()
         {
             var d=new Surface {Width=3840,Height=2160,Hz=160,Dpi=192};
-            var p=new Preferences();
+            var p=new Preferences{QualityFirst=false};
             var f=new Features{Gpu=true,Vsr=true,Vulkan=true,Vfg=true};
             var l=new Limits();
             var s=new Source{Ready=true,Fps=24,Kind=PictureKind.Natural,Samples=3};

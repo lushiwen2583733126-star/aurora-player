@@ -299,7 +299,7 @@ namespace Aurora
                 if (Ready && !Checking && !installing && !Player.Busy && !setupShown && !openingStream && streams.Count>0)
                 {
                     if(Profile==null) { ShowSetup(); return; }
-                    await OpenStream(streams.Dequeue(),null,"");
+                    await OpenStream(streams.Dequeue(),null,"",null,true);
                 }
                 if (pendingFilm!=null && Ready && !Player.Busy && !Checking && !installing && !setupShown && Profile!=null)
                     await StartFilm(pendingFilm);
@@ -310,12 +310,18 @@ namespace Aurora
                                 || Display.Foreground(Player.Session.Id);
                     await Player.Tick(focus);
                     if (closing) return;
-                    var key=Player.TakeKey();
-                    if (key!=null) await KeyAction(key);
+                    var inputSession=Player.Session;
+                    for(int i=0;i<8 && Player.Session==inputSession && !Player.Busy;i++)
+                    {
+                        var key=Player.TakeKey();
+                        if(key==null)break;
+                        await KeyAction(key);
+                    }
                     if (Player.Running && Player.Last!=null)
                     {
                         Player.Remember();
                         PaintStatus();
+                        await UpdateStatusOverlay();
                         if (now-lastSave>7) Save();
                         if (Player.Last.End && !Player.NetworkInterrupted && !atEnd)
                         {

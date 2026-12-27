@@ -21,7 +21,8 @@ namespace Aurora
         public bool Rtx { get; set; }
         public bool TrueHdr { get; set; }
         public int NeuralMode {get;set;} // 0 standard, 1 opt-in automatic, 2 this film only
-        public Preferences() { Rtx = true; }
+        public bool QualityFirst { get; set; }
+        public Preferences() { Rtx = true; QualityFirst = true; }
         public Preferences Copy() { return (Preferences)MemberwiseClone(); }
         public void Normalize()
         {
@@ -126,7 +127,7 @@ namespace Aurora
             {
                 foreach (int ceiling in new[] { 2160, 1440, 1080 })
                 {
-                    if (p.TargetH <= ceiling && p.TargetW <= ceiling * 16 / 9) continue;
+                    if (Math.Min(p.TargetW,p.TargetH)<=ceiling && Math.Max(p.TargetW,p.TargetH)<=Math.Round(ceiling*16.0/9)) continue;
                     ShortEdge = ceiling;
                     Reason = "播放负载高，超分上限降至 " + ceiling + "p";
                     return;
@@ -148,6 +149,8 @@ namespace Aurora
         public Route Route;
         public double Scale = 1;               // requested isotropic working scale
         public int TargetW, TargetH;            // display aspect, after fitting to the requested box
+        public int RequestedW, RequestedH;      // requested fit before choosing/bypassing the enhancement route
+        public Aim TargetAim;
         public int Multiplier = 1;
         public bool Hdr, Ssim, FastOutput, RestoreLines;
         public string Reason = "";
@@ -217,6 +220,7 @@ namespace Aurora
             double fps = s.EffectiveFps;
             if (s.Hdr || s.ColorUncertain || s.Interlaced || s.PreservePrecision || !s.Ready || s.Pixels <= 0 || s.Pixels > 4096L * 2304 ||
                 o.Motion == 0 || l.Motion < 2 || fps <= 0 || d.Hz <= 0 || fps * 2 > d.Hz + .001) return 0;
+            if(o.QualityFirst && o.Motion==1)return fps*2<=60.1?2:0;
             if (o.Motion != 2 && l.Motion >= 4 && s.Pixels <= 1920L * 1088 && fps * 4 <= d.Hz + .001) return 4;
             return 2;
         }
@@ -234,6 +238,13 @@ namespace Aurora
             if (!s.Ready || s.W <= 0 || s.H <= 0) return end(Route.Direct, "等待读取解码尺寸与色彩");
             p.TargetW = (int)Math.Round(s.DisplayW);
             p.TargetH = (int)Math.Round(s.DisplayH);
+            p.TargetAim=o.Aim;
+            double desired=Factor(s,d,o,l);
+            if(desired>0)
+            {
+                p.RequestedW=(int)Math.Round(s.DisplayW*desired);
+                p.RequestedH=(int)Math.Round(s.DisplayH*desired);
+            }
             if (f.Neural) return end(Route.Neural, "独立窗口，插件由本机安装管理");
             if (s.Hdr) return end(Route.Direct, "保留原生 HDR / 杜比视界，跳过 SDR 增强");
             if (s.ColorUncertain) return end(Route.Direct, "宽色域片源缺少传递特性，已保守旁路");
@@ -259,7 +270,8 @@ namespace Aurora
             bool automatic = o.Scene == Scene.Auto;
             bool lines=automatic && s.Kind==PictureKind.Lines;
             bool natural=automatic && s.Kind==PictureKind.Natural;
-            bool fastAuto=automatic && p.FastOutput && o.Aim==Aim.Window && !o.TrueHdr;
+            bool highTrial=o.QualityFirst && s.Pixels<=1920L*1088 && s.EffectiveFps>0 && s.EffectiveFps<=60.1;
+            bool fastAuto=automatic && p.FastOutput && o.Aim==Aim.Window && !o.TrueHdr && !highTrial;
             bool requestVsr=o.Scene==Scene.Vsr || (natural && o.Rtx && !fastAuto);
             if (fastAuto) notes.Add("高帧率优先 Vulkan 呈现");
             bool eligible=requestVsr && f.Vsr && !l.NoVsr && !s.PreservePrecision && s.Pixels<=4096L*2304;
@@ -304,7 +316,7 @@ namespace Aurora
             double rate=s.EffectiveFps>0 ? s.EffectiveFps : 60;
             double work=s.Pixels*rate;
             bool budget=s.Pixels<=2560L*1440 && rate<=60.1 &&
-                (anime ? work<=125e6 : work<=74e6);
+                (highTrial || (anime ? work<=125e6 : work<=74e6));
             if (ratio<=threshold+.001 || !budget)
             {
                 if (ratio<=threshold+.001) return end(Route.Resample,"可见放大较小，跳过固定 2× 模型");
@@ -313,7 +325,7 @@ namespace Aurora
             // SSim only contributes on a real downscale from the 2x intermediate.
             p.Ssim=view<1.999 && work<=74e6 && !l.Light;
             if (!anime) return end(Route.Film,automatic ? "通用 2× 模型" : "");
-            if (l.Light || rate>30.1 || work>65e6 || s.Pixels>1920L*1080)
+            if (l.Light || (!highTrial && (rate>30.1 || work>65e6 || s.Pixels>1920L*1080)))
                 return end(Route.Light,"按源像素速率使用轻量模型");
             if (scene==Scene.Clean) return end(Route.Clean,"低码率柔和降噪");
             if (scene==Scene.Classic) return end(Route.Classic,"去噪并恢复线条");

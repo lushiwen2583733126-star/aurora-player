@@ -166,7 +166,7 @@ namespace Aurora
         public string Pending { get; private set; }
         public string LastApi { get { return Running ? Session.Api : ""; } }
         public Engine Engine { get { return Running ? Session.Engine : state.Engine; } }
-        public string KeyPress { get; private set; }
+        readonly Queue<string> keyPresses = new Queue<string>();
         public Surface Screen { get; private set; }
 
         public Playback(Library library, Func<int,IntPtr> getHost, Action<int> showHost, Func<Surface> getScreen, Action<string> notify)
@@ -182,6 +182,7 @@ namespace Aurora
         {
             proposed=null; lastRequest=clock.Elapsed.TotalSeconds;
             guard.Reset(lastRequest);
+            runningSince=0;
             meter.Reset();
             if (reset) { limits=new Limits(); apiFailed=false; failures=0; }
         }
@@ -321,7 +322,7 @@ namespace Aurora
                 if (previous!=film){content=new ContentProbe();neuralBlocked=false;}
                 neuralStart=clock.Elapsed.TotalSeconds;checkAfter=0;
                 film.Viewed=DateTime.UtcNow.Ticks;
-                Applied=null; proposed=null; runningSince=0; lastKey=0; KeyPress=null; Neural="";
+                Applied=null; proposed=null; runningSince=0; lastKey=0; keyPresses.Clear(); Neural="";
                 show(engine==Engine.Neural ? -1 : Session.Detached ? -2 : slot);
                 Reconsider(!keepLimits);
                 if (Session.Api!=api && !keepLimits)
@@ -396,6 +397,11 @@ namespace Aurora
             finally { controls.Release(); }
         }
         public Task<bool> Set(string name,object value) { return Send("set_property",name,value); }
+        internal static bool VerificationDue(Plan plan,bool missingMotion,double sinceApply,double continuousPlayback)
+        {
+            // Paused/background/seek intervals do not count toward failure to observe a new pass.
+            return sinceApply>3 && continuousPlayback>3 && (plan.Route!=Route.Motion || missingMotion || continuousPlayback>7);
+        }
         void Fail(Plan plan,string reason)
         {
             if (plan.Route==Route.Motion)
@@ -404,6 +410,8 @@ namespace Aurora
                 reason=limits.Reason;
             }
             else if (plan.Route==Route.Rtx) limits.NoVsr=true;
+            else if (!limits.Light && (plan.Route==Route.Art || plan.Route==Route.Classic || plan.Route==Route.Clean))
+            { limits.Light=true;reason+="，改试轻量模型"; }
             else limits.NoBoost=true;
             limits.Reason=reason;
             Error=reason;
@@ -423,14 +431,22 @@ namespace Aurora
                 if (!m.Alive) { await Recover(m,"内核已退出"); return; }
                 var s=await PlaybackSample.Read(m);
                 if (m!=Session || Busy) return;
+                bool seekChanged=Last!=null && s.Seeks!=Last.Seeks;
                 Last=s;
                 var now=clock.Elapsed.TotalSeconds;
-                if (s.Action.Int("id")!=lastKey)
+                var events=s.Action.Seq("events").OfType<Map>().OrderBy(x=>x.Int("id")).ToArray();
+                if(events.Length==0 && s.Action.Int("id")>lastKey) events=new[]{s.Action};
+                foreach(var e in events)
                 {
-                    lastKey=s.Action.Int("id"); KeyPress=s.Action.Str("action");
+                    if(e.Int("id")<=lastKey)continue;
+                    lastKey=e.Int("id");
+                    string action=e.Str("action");
+                    if(action.Length==0)continue;
+                    if(keyPresses.Count>=32)keyPresses.Dequeue();
+                    keyPresses.Enqueue(action);
                 }
                 meter.Add(s);
-                if (s.Interrupted || !foreground) runningSince=0;
+                if (s.Interrupted || !foreground || seekChanged) runningSince=0;
                 else if (runningSince==0) runningSince=now;
                 var d=surface();
                 s.Fit(d);
@@ -521,8 +537,8 @@ namespace Aurora
                 if (!plan.Enhanced && !limits.CanRecover && plan.Route!=Route.Neural) return;
                 double active=runningSince==0 ? 0 : now-runningSince;
                 bool missingMotion=plan.Route==Route.Motion && s.Filter("AuroraVfg")==null;
-                if (plan.Enhanced && (now-appliedAt>2 && (missingMotion || plan.Route!=Route.Motion) ||
-                    (plan.Route==Route.Motion && active>7)) && !s.Verified(plan))
+                if (plan.Enhanced && foreground && !s.Interrupted &&
+                    VerificationDue(plan,missingMotion,now-appliedAt,active) && !s.Verified(plan))
                 {
                     busy=true;
                     try
@@ -591,7 +607,7 @@ namespace Aurora
             Error=reason; message(reason);
         }
 
-        public string TakeKey() { string result=KeyPress; KeyPress=null; return result; }
+        public string TakeKey() { return keyPresses.Count>0?keyPresses.Dequeue():null; }
         public void Dispose()
         {
             disposed=true; busy=false; Remember();

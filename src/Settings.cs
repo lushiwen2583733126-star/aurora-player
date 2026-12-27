@@ -51,6 +51,7 @@ namespace Aurora
             Options(global?"DefaultCap":"Cap",Ceilings.Select(x=>x==0?"自动上限":x+"p"),i=>{ get().Ceiling=Ceilings[i]; Changed(global); });
             Options(global?"DefaultManual":"Manual",Factors.Select(FactorLabel),i=>{ get().Manual=Factors[i]; Changed(global); });
             Options(global?"DefaultMotion":"Motion",RateNames,i=>{ get().Motion=Rates[i]; Changed(global); });
+            ToggleOption(global?"DefaultQualityFirst":"QualityFirst",on=>{ get().QualityFirst=on; Changed(global); });
             ToggleOption(global?"DefaultVsr":"AllowVsr",on=>{ get().Rtx=on; Changed(global); });
             ToggleOption(global?"DefaultHdr":"AllowHdr",on=>{ get().TrueHdr=on; Changed(global); });
         }
@@ -141,6 +142,7 @@ namespace Aurora
             foreach (var item in motion.Items.Cast<ComboBoxItem>().Skip(1)) item.IsEnabled=canMotion;
             Text(global?"DefaultMotionHint":"MotionHint").Text=mh;
             CheckBox vsr=Box(global?"DefaultVsr":"AllowVsr"), hdr=Box(global?"DefaultHdr":"AllowHdr");
+            var quality=Box(global?"DefaultQualityFirst":"QualityFirst");quality.IsChecked=p.QualityFirst;quality.IsEnabled=regular;
             vsr.IsChecked=p.Rtx; hdr.IsChecked=p.TrueHdr;
             vsr.IsEnabled=regular && p.Scene==Scene.Auto && Profile!=null && Profile.Vsr;
             hdr.IsEnabled=(vsr.IsEnabled && p.Rtx || regular && p.Scene==Scene.Vsr && Profile!=null && Profile.Vsr) && Profile.TrueHdr && monitor!=null && monitor.Hdr;
