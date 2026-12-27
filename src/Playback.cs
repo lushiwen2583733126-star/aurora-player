@@ -138,6 +138,8 @@ namespace Aurora
         string proposed;
         int slot=1, lastKey, failures;
         bool polling, disposed, apiFailed, neuralBlocked;
+        Mpv focusSession;
+        bool focusValue;
         double neuralStart;
         public void RetryNeural(){neuralBlocked=false;}
         readonly System.Threading.SemaphoreSlim controls=new System.Threading.SemaphoreSlim(1,1);
@@ -468,6 +470,12 @@ namespace Aurora
             try
             {
                 if (!m.Alive) { await Recover(m,"内核已退出"); return; }
+                if(focusSession!=m || focusValue!=foreground)
+                {
+                    await m.Set("user-data/aurora-active",foreground);
+                    focusSession=m;focusValue=foreground;
+                    if(m!=Session || Busy)return;
+                }
                 var s=await PlaybackSample.Read(m);
                 if (m!=Session || Busy) return;
                 bool seekChanged=Last!=null && s.Seeks!=Last.Seeks;
