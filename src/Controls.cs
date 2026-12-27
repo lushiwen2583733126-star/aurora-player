@@ -26,7 +26,7 @@ namespace Aurora
         double queuedVolume;
         readonly DispatcherTimer click=new DispatcherTimer { Interval=TimeSpan.FromMilliseconds(290) };
 
-        public async Task StartFilm(Film film)
+        public async Task StartFilm(Film film,bool fromQueue=false)
         {
             if(film==null || closing) return;
             if (Player.Busy || Checking || !Ready)
@@ -36,7 +36,9 @@ namespace Aurora
             if (Profile==null) { pendingFilm=film; ShowSetup(); return; }
             pendingFilm=null;
             if (film.Network==null && !File.Exists(film.Path)) { Report("影片路径不可用，已保留片库记录"); return; }
+            if(!fromQueue && film.Network==null && (!queue.Explicit || queue.Index(film.Path)<0))await LoadSiblings(film.Path);
             Navigate("Player"); Window.UpdateLayout();
+            Viewport.Focus();
             if (Player.Running && Player.Current==film)
             {
                 if (Player.Session.Detached) Display.Raise(Player.Session.Window);
@@ -52,32 +54,8 @@ namespace Aurora
             }
             else if(!Player.Running) SwitchHost(-1);
         }
-        async Task PlayNext(bool automatic)
-        {
-            var f=Player.Current;
-            if (f==null || f.Network!=null || !State.Films.Contains(f))return;
-            string nearby=Files.SiblingVideo(f.Path,1);
-            if(nearby!=null){Add(new[]{nearby});await StartFilm(State.Find(nearby));return;}
-            if(automatic)return; // Never autoplay a different directory.
-            int index=State.Films.IndexOf(f);
-            for(int i=index+1;i<State.Films.Count;i++)
-            {
-                var other=State.Films[i];
-                if (automatic && !String.Equals(Path.GetDirectoryName(f.Path),Path.GetDirectoryName(other.Path),StringComparison.OrdinalIgnoreCase)) return;
-                if (!File.Exists(other.Path)) continue;
-                await StartFilm(other);
-                return;
-            }
-            if(!automatic) Report("已是片库中的最后一部影片");
-        }
-        async Task PlayPrevious()
-        {
-            var f=Player.Current;
-            if(f==null || f.Network!=null)return;
-            string path=Files.SiblingVideo(f.Path,-1);
-            if(path!=null){Add(new[]{path});await StartFilm(State.Find(path));}
-            else Report("同目录已无上一部影片");
-        }
+        Task PlayNext(bool automatic) {return NavigateQueue(1,automatic);}
+        Task PlayPrevious() {return NavigateQueue(-1,false);}
         async Task TogglePlay()
         {
             if (!Player.Running)
@@ -115,6 +93,7 @@ namespace Aurora
         public void Full(bool value)
         {
             if (fullscreen==value || closing) return;
+            ReleasePointer();
             if (value)
             {
                 Navigate("Player");
@@ -135,6 +114,9 @@ namespace Aurora
                 Window.WindowState=oldWindowState;
             }
             foreach(string name in new[]{"Header","PlayerBar","Controls","Status"}) Show(name,!value);
+            Window.UpdateLayout();
+            El("Viewport").Focus();
+            SyncViewport();
             Player.Reconsider(false);
         }
         async Task ToggleFull()
@@ -191,6 +173,7 @@ namespace Aurora
                 if (uiSync || combo.SelectedItem==null) return;
                 object id=((ComboBoxItem)combo.SelectedItem).Tag;
                 await Safe(()=>Player.Set(prop,id));
+                if(prop=="sid" && id is int)await Safe(()=>Player.Set("sub-visibility",true));
             };
         }
         void UpdateTracks(PlaybackSample s)
@@ -214,7 +197,7 @@ namespace Aurora
                         menu.Items.Add(new ComboBoxItem{Content=name.Length>28?name.Substring(0,27)+"…":name,Tag=t.Int("id"),ToolTip=name});
                     }
                 }
-                if(!menu.IsDropDownOpen) menu.SelectedIndex=Array.FindIndex(list,t=>t.Yes("selected"))+1;
+                if(!menu.IsDropDownOpen) menu.SelectedIndex=Array.FindIndex(list,t=>t.Int("id")==s.Raw.Int(type=="audio"?"aid":"sid",-1))+1;
                 menu.IsEnabled=list.Length>0;
             }
             trackList=signature;
@@ -226,11 +209,29 @@ namespace Aurora
             if(!Player.Running)return;
             string f=Pick(subtitle?"选择外挂字幕":"选择外挂音轨",
                 subtitle?"字幕|*.srt;*.ass;*.ssa;*.vtt;*.sup;*.sub;*.idx":"音频|*.m4a;*.aac;*.mp3;*.wav;*.ac3;*.dts;*.flac;*.opus;*.ogg;*.mka",false).FirstOrDefault();
-            if(f==null)return;
+            if(f!=null)await AddTrackFile(f,subtitle);
+        }
+        async Task AddTrackFile(string f,bool subtitle)
+        {
+            if(!Player.Running || !File.Exists(f))return;
+            var film=Player.Current;
+            var existing=(await Player.Session.Read("track-list")).Seq("track-list").OfType<Map>()
+                .FirstOrDefault(t=>t.Str("type")== (subtitle?"sub":"audio") &&
+                    String.Equals(t.Str("external-filename"),f,StringComparison.OrdinalIgnoreCase));
+            if(film!=Player.Current)return;
+            if(existing!=null)
+            {
+                await Player.Set(subtitle?"sid":"aid",existing.Int("id"));
+                if(subtitle)await Player.Set("sub-visibility",true);
+                return;
+            }
             var list=subtitle?Player.Current.ExtraSubs:Player.Current.ExtraAudio;
-            if (list.Contains(f,StringComparer.OrdinalIgnoreCase)) {Report("文件已添加，请在轨道列表中切换");return;}
             if (await Player.Send(subtitle?"sub-add":"audio-add",f,"select"))
-            { list.Add(f); Dirty(); Report("已加载 "+Path.GetFileName(f)); }
+            {
+                if(!list.Contains(f,StringComparer.OrdinalIgnoreCase))list.Add(f);
+                if(subtitle)await Player.Set("sub-visibility",true);
+                Dirty();await Feedback("已加载"+(subtitle?"外挂字幕":"外挂音轨"));
+            }
         }
         async Task DelayTrack(string prop,double delta)
         {
@@ -242,6 +243,8 @@ namespace Aurora
             OnTask("Back",()=>Adjust(-10));
             OnTask("Forward",()=>Adjust(10));
             OnTask("Next",()=>PlayNext(false));
+            OnTask("Previous",PlayPrevious);
+            OnTask("Playlist",()=>ShowQueue());
             OnTask("Mute",Mute);
             OnTask("Full",ToggleFull);
             On("Panel",()=>Drawer(El("Drawer").Visibility!=Visibility.Visible));
@@ -254,15 +257,30 @@ namespace Aurora
             vol.Value=State.Volume; Text("VolText").Text=Math.Round(State.Volume).ToString();
             vol.ValueChanged+=async (s,e)=>await Safe(()=>Volume(e.NewValue));
             var seek=Find<Slider>("Seek");
-            // Slider handles track presses itself when IsMoveToPointEnabled is true.
-            seek.AddHandler(UIElement.PreviewMouseLeftButtonDownEvent,new MouseButtonEventHandler((s,e)=>{
-                if(seek.IsEnabled)dragging=true;
-            }),true);
-            seek.AddHandler(UIElement.PreviewMouseLeftButtonUpEvent,new MouseButtonEventHandler(async (s,e)=>{
-                if (!dragging) return;
-                try { await Safe(Seek); } finally { dragging=false; }
-            }),true);
-            seek.LostMouseCapture+=(s,e)=>{ if(Mouse.LeftButton==MouseButtonState.Released)dragging=false; };
+            // Capture even when starting on the track instead of the thumb.
+            // Cancel a drag on focus/capture loss or when the film changes.
+            Film dragFilm=null;
+            Action<MouseEventArgs> follow=e=>{
+                if(seek.ActualWidth<=12)return;
+                double x=e.GetPosition(seek).X;
+                seek.Value=10000*Math.Max(0,Math.Min(1,(x-6)/(seek.ActualWidth-12)));
+            };
+            seek.PreviewMouseLeftButtonDown+=(s,e)=>{
+                if(!seek.IsEnabled || Player.Last==null || !Player.Running || !seek.CaptureMouse())return;
+                e.Handled=true;dragging=true;dragFilm=Player.Current;follow(e);
+            };
+            seek.PreviewMouseMove+=(s,e)=>{
+                if(dragging && seek.IsMouseCaptured) {follow(e);e.Handled=true;}
+                if(seek.IsEnabled && Player.Last!=null && seek.ActualWidth>12)
+                    seek.ToolTip=Files.Clock(Player.Last.Duration*Math.Max(0,Math.Min(1,(e.GetPosition(seek).X-6)/(seek.ActualWidth-12))));
+            };
+            seek.PreviewMouseLeftButtonUp+=async (s,e)=>{
+                if(!dragging)return;
+                e.Handled=true;follow(e);bool same=Player.Current==dragFilm;
+                dragging=false;seek.ReleaseMouseCapture();
+                if(same)await Safe(Seek);
+            };
+            seek.LostMouseCapture+=(s,e)=>{dragging=false;dragFilm=null;};
             seek.ValueChanged+=(s,e)=>{
                 if (dragging && Player.Last!=null) Text("Time").Text=Files.Clock(BehindSlider());
             };
@@ -283,12 +301,40 @@ namespace Aurora
                 if (key==Key.Escape) { if (streamShown)HideStream(); else if (acquisition!=null)acquisition.Cancel(); else HideSetup(); e.Handled=true; }
                 return;
             }
+            bool inPlayer=Page=="Player" && !Search.IsKeyboardFocusWithin;
+            if(inPlayer && Player.Running && !Player.Session.Detached && Player.Last!=null && Player.Last.Raw.Yes("user-data/mpv/console/open"))
+            {
+                e.Handled=true;
+                string menuKey=MenuKey(key);
+                if(menuKey!=null)await Safe(()=>Player.Send("keypress",menuKey));
+                return;
+            }
+            if(inPlayer && (e.OriginalSource is ComboBoxItem || e.OriginalSource is ComboBox) &&
+                new[]{"Speed","Engine","Preset","MorePreset","Audio","Subtitle","Aim","Cap","Manual","Motion"}.Any(x=>Combo(x).IsDropDownOpen))return;
             string action=null;
+            if(inPlayer && Player.Running)
+            {
+                string daily=DailyKey(key,Keyboard.Modifiers);
+                if(daily!=null)
+                {
+                    e.Handled=true;
+                    if(daily=="Ctrl+LEFT" || daily=="Ctrl+RIGHT")
+                    {
+                        if(!e.IsRepeat && speedHold==null)
+                        {
+                            speedHold=daily;
+                            await Safe(()=>Player.Send("keydown",daily));
+                        }
+                    }
+                    else if(!e.IsRepeat || RepeatKey(daily))await Safe(()=>Player.Send("keypress",daily));
+                    return;
+                }
+            }
             if (Keyboard.Modifiers==ModifierKeys.Control)
             {
                 if(key==Key.K) { Search.Focus(); Search.SelectAll(); e.Handled=true; return; }
                 if(key==Key.L)action="network";
-                if(key==Key.O)action="open";
+                if(key==Key.O || key==Key.Q)action="open";
                 if(key==Key.D8)action="anime";
                 if(key==Key.D9)action="classic";
                 if(key==Key.D0)action="film";
@@ -298,11 +344,15 @@ namespace Aurora
                 if(key==Key.D6)action="switch";
                 if(key==Key.D5)action="motion";
                 if(key==Key.V)action="rtx";
+                if(key==Key.Enter)action="full";
+                if(key==Key.D7)action="status";
+                if(key==Key.H)action="hdr";
             }
             if(Page=="Player" && !Search.IsKeyboardFocusWithin)
             {
                 if(Keyboard.Modifiers==(ModifierKeys.Control|ModifierKeys.Shift))
                 {
+                    if(key==Key.O)action="append";
                     if(key==Key.Left)action="chapter-prev";
                     if(key==Key.Right)action="chapter-next";
                 }
@@ -311,6 +361,7 @@ namespace Aurora
                     if(key==Key.Left)action="seek-short-back";
                     if(key==Key.Right)action="seek-short-forward";
                     if(key==Key.L)action="ab-loop";
+                    if(key==Key.F9)action="manage";
                 }
             }
             if(key==Key.Escape)
@@ -318,12 +369,12 @@ namespace Aurora
                 if (Search.IsKeyboardFocusWithin) { Search.Clear(); Keyboard.ClearFocus(); e.Handled=true;return; }
                 if (Page=="Player")action="escape";
             }
-            if (Page=="Player" && !Search.IsKeyboardFocusWithin && Keyboard.Modifiers==ModifierKeys.None &&
-                !(e.OriginalSource is ComboBoxItem || e.OriginalSource is ComboBox))
+            if (inPlayer && Keyboard.Modifiers==ModifierKeys.None)
             {
                 switch(key)
                 {
-                    case Key.F: case Key.F11:action="full";break;
+                    case Key.Enter: case Key.F: case Key.F11:action="full";break;
+                    case Key.F9:action="playlist";break;
                     case Key.Tab:action="status";break;
                     case Key.F1:action="sub-delay-down";break;
                     case Key.F2:action="sub-delay-up";break;
@@ -359,9 +410,15 @@ namespace Aurora
             if(!Player.Running || Player.Last==null)return;
             var all=Player.Last.Raw.Seq("track-list").OfType<Map>().Where(t=>t.Str("type")==kind && t.Int("id")>0).ToArray();
             if(all.Length==0){Report(kind=="audio"?"没有可用音轨":"没有可用字幕");return;}
-            int i=Array.FindIndex(all,t=>t.Yes("selected"));
+            var session=Player.Session;
+            string prop=kind=="audio"?"aid":"sid";
+            int selected=(await session.Read(prop)).Int(prop,-1);
+            if(session!=Player.Session)return;
+            int i=Array.FindIndex(all,t=>t.Int("id")==selected);
             int next=i<0?(direction>0?0:all.Length-1):(i+direction+all.Length)%all.Length;
             await Player.Set(kind=="audio"?"aid":"sid",all[next].Int("id"));
+            if(kind=="sub")await Player.Set("sub-visibility",true);
+            await Feedback((kind=="audio"?"音轨":"字幕")+"  "+(next+1)+" / "+all.Length+"  "+all[next].Str("lang"));
         }
         async Task SaveFrame()
         {
@@ -370,23 +427,55 @@ namespace Aurora
             Directory.CreateDirectory(dir);
             string path=Path.Combine(dir,DateTime.Now.ToString("yyyyMMdd-HHmmss")+"-"+Guid.NewGuid().ToString("N").Substring(0,8)+".png");
             if(await Player.Send("screenshot-to-file",path,"video") && File.Exists(path))
-                Report("视频帧已保存到 data/screenshots");
+                await Feedback("视频帧已保存到 data/screenshots");
         }
         async Task KeyAction(string action)
         {
+            if(action.StartsWith("choice:",StringComparison.Ordinal)){await ChooseAction(action);return;}
+            if(action.StartsWith("shader-",StringComparison.Ordinal)){await SelectLocalShader(action);return;}
             switch(action)
             {
+                case "actions":await ShowActions();break;
+                case "playlist":await ShowQueue();break;
+                case "manage":await ManageQueue();break;
+                case "edit-list":await ShowQueue(true);break;
+                case "append":await AppendMedia();break;
+                case "autonext":State.AutoNext=!State.AutoNext;Dirty();UpdateOptions();await ManageQueue();break;
+                case "repeat":queue.Repeat=!queue.Repeat;await ManageQueue();break;
+                case "shuffle":queue.Shuffle(Player.Current.Path,orderRandom);await ShowQueue();break;
+                case "reload":await LoadSiblings(Player.Current.Path);await ShowQueue();break;
+                case "save-list":SaveQueue();break;
+                case "skip-chapters":
+                    State.SkipChapters=!State.SkipChapters;Dirty();
+                    await Player.Send("script-message-to","daily","aurora-skip",State.SkipChapters?"yes":"no");
+                    await Feedback("跳过片头片尾   "+(State.SkipChapters?"开":"关"));break;
+                case "loop-file":await Player.Send("cycle-values","loop-file","inf","no");break;
+                case "speed-menu":await Player.Send("script-message","aurora-speed");break;
+                case "audio-menu":await Player.Send("script-message","aurora-audio");break;
+                case "sub-menu":await Player.Send("script-message","aurora-sub");break;
+                case "volume-menu":await Player.Send("script-message","aurora-volume");break;
+                case "chapters":await Player.Send("script-message","aurora-chapters");break;
+                case "add-audio":await ExternalTrack(false);break;
+                case "add-sub":await ExternalTrack(true);break;
+                case "hdr":EditOptions.TrueHdr=!CurrentOptions.TrueHdr;Changed(false);break;
+                case "anime-no-deband":case "vsr-no-deband":case "vsr-deband":case "original":case "manual-art":
+                    EditOptions.Scene=action=="original"?Scene.Original:action.StartsWith("vsr")?Scene.Vsr:Scene.Anime;
+                    EditOptions.ManualShader=action=="manual-art"?7:0;
+                    EditOptions.Motion=0;
+                    if(action!="manual-art")await Player.Set("deband",action=="vsr-deband");
+                    Changed(false);break;
                 case "network":ShowStream();break;
                 case "open":await OpenMedia();break;
                 case "switch":await SwitchEngine();break;
                 case "motion":ToggleMotion();break;
                 case "rtx":
                     if(Profile==null || !Profile.Vsr || Player.Engine==Engine.Neural){ Report("当前没有可用的 RTX VSR 路线");break; }
-                    var prefs=EditOptions;
+                    var prefs=EditOptions;prefs.ManualShader=0;
                     if (prefs.Scene==Scene.Vsr) { prefs.Scene=Scene.Auto; prefs.Rtx=false; }
                     else { prefs.Scene=Scene.Vsr; prefs.Motion=0; }
                     Changed(false);break;
                 case "anime":case "classic":case "film":
+                    EditOptions.ManualShader=0;
                     EditOptions.Scene=action=="anime"?Scene.Anime:action=="classic"?Scene.Classic:Scene.Film;
                     EditOptions.Motion=0; Changed(false);break;
                 case "status":statusOverlay=!statusOverlay;await UpdateStatusOverlay(true);break;
@@ -410,14 +499,17 @@ namespace Aurora
                 case "ab-loop":await Player.Send("ab-loop");break;
                 case "screenshot":await SaveFrame();break;
                 case "pause":await TogglePlay();break;
-                case "louder":case "wheelup": ChangeVolume(State.Volume+5);break;
-                case "quieter":case "wheeldown": ChangeVolume(State.Volume-5);break;
+                case "louder":case "wheelup": ChangeVolume(Find<Slider>("Volume").Value+(action=="louder"?1:5));break;
+                case "quieter":case "wheeldown": ChangeVolume(Find<Slider>("Volume").Value-(action=="quieter"?1:5));break;
                 case "mute":await Mute();break;
-                case "forward":await Adjust(10);break;
-                case "back":await Adjust(-10);break;
+                case "forward":await Adjust(3);break;
+                case "back":await Adjust(-3);break;
                 case "double":click.Stop();await ToggleFull();break;
                 case "click":click.Stop();click.Start();break;
-                case "panel":Drawer(El("Drawer").Visibility!=Visibility.Visible);break;
+                case "panel":
+                    if(fullscreen || (Player.Running && Player.Session.Detached))await ShowActions();
+                    else Drawer(El("Drawer").Visibility!=Visibility.Visible);
+                    break;
                 case "enter":case "full":await ToggleFull();break;
                 case "escape":
                     if (fullscreen)Full(false);
@@ -460,17 +552,18 @@ namespace Aurora
                 }
                 Text("Duration").Text=s.Duration>0 ? Files.Clock(s.Duration) : "直播";
                 Find<Slider>("Seek").IsEnabled=s.Raw.Yes("seekable") && s.Duration>0;
-                Btn("Next").IsEnabled=Player.Current.Network==null;
+                Btn("Next").IsEnabled=Btn("Previous").IsEnabled=Player.Current.Network==null;
+                Btn("Playlist").Content=Player.Current.Network==null?"播放列表":"播放控制";
                 if(!volumeBusy && !Find<Slider>("Volume").IsMouseCaptureWithin)
                 {
                     double volume=s.Raw.Num("volume",State.Volume);
                     Find<Slider>("Volume").Value=volume;
                     Text("VolText").Text=Math.Round(volume).ToString();
                 }
-                if(!Combo("Speed").IsDropDownOpen)Combo("Speed").SelectedIndex=Array.IndexOf(Speeds,s.Speed);
+                if(!Combo("Speed").IsDropDownOpen)PaintSpeed(s.Speed);
                 var src=s.Input;
                 string source=src.Width+" × "+src.Height+"  "+src.Fps.ToString("0.##")+" fps";
-                double visible=src.DisplayW>0 && src.DisplayH>0 ? Math.Min(s.AreaW/src.DisplayW,s.AreaH/src.DisplayH) : 0;
+                double visible=src.DisplayW>0 && src.DisplayH>0 ? Math.Min(s.FrameW/src.DisplayW,s.FrameH/src.DisplayH) : 0;
                 string rate=Player.ActualFps>0 ? Player.ActualFps.ToString("0.0")+" fps" : s.Paused?"已暂停":"采样中";
                 string status="片源 "+source+"  →  显示 "+s.RenderSize+"  ·  "+s.ModelOutput(p);
                 Text("Live").Text=status; Text("Live").ToolTip=status;

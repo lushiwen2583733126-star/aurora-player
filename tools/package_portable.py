@@ -7,7 +7,7 @@ import zipfile
 
 PORTABLE_FILES = (
     "Aurora.exe", "Aurora.exe.config", "LICENSE", "NOTICE.md", "README.md", "VALIDATION.md",
-    "assets/Aurora.ico", "assets/motion.vpy", "assets/observe.lua",
+    "assets/Aurora.ico", "assets/motion.vpy", "assets/observe.lua", "assets/daily.lua", "assets/preview.lua",
     "assets/sky0.jpg", "assets/sky1.jpg", "assets/sky2.jpg",
     "assets/shaders/ArtCNN_C4F16.glsl", "assets/shaders/ArtCNN_C4F32.glsl",
     "assets/shaders/ArtCNN_C4F32_DN.glsl", "assets/shaders/ArtCNN_C4F32_DS.glsl",

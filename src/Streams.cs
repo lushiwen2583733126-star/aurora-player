@@ -210,6 +210,8 @@ namespace Aurora
                 Navigate("Player"); Window.UpdateLayout();
                 success=await Player.Open(film,backend,Profile);
                 if(!success)return false;
+                folderRequest++;queue.Set(new string[0],false);
+                Viewport.Focus();
                 Text("NowTitle").Text="网络视频";Text("NowTitle").ToolTip="链接和请求头仅用于当前网络会话";
                 atEnd=false;trackList="";UpdateOptions();PaintStatus();
                 if(neural && backend!=Engine.Neural)Report("本机扩展不可用，已选择常规内核");

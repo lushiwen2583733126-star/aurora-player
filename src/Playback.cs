@@ -13,7 +13,11 @@ namespace Aurora
     sealed class Snapshot
     {
         public double Position, Speed, Volume, SubDelay, AudioDelay;
-        public bool Pause, Mute;
+        public bool Pause, Mute, SubHidden, SecondaryHidden;
+        public string Secondary;
+        public double SecondaryDelay;
+        public double? SubScale, SubPosition;
+        internal Map Adjustments;
         public string Audio, Subtitle;
         public string[] Subs, AudioFiles;
 
@@ -21,6 +25,8 @@ namespace Aurora
         {
             return new Snapshot { Position=movie.Resume(), Speed=state.Speed, Volume=state.Volume, Mute=state.Mute,
                 SubDelay=movie.SubDelay, AudioDelay=movie.AudioDelay, Audio=movie.Audio, Subtitle=movie.Subtitle,
+                SubHidden=movie.SubHidden,SubScale=movie.SubScale,SubPosition=movie.SubPosition,
+                Secondary=movie.Secondary,SecondaryDelay=movie.SecondaryDelay,SecondaryHidden=movie.SecondaryHidden,
                 Subs=movie.ExtraSubs.ToArray(), AudioFiles=movie.ExtraAudio.ToArray() };
         }
 
@@ -31,18 +37,30 @@ namespace Aurora
         }
         public static string Selected(Map data, string type)
         {
-            var tr = data.Seq("track-list").OfType<Map>().FirstOrDefault(x => x.Str("type") == type && x.Yes("selected"));
+            int wanted=data.Int(type=="audio"?"aid":type=="secondary"?"secondary-sid":"sid",-1);
+            var tr = data.Seq("track-list").OfType<Map>().FirstOrDefault(x => x.Str("type") == (type=="secondary"?"sub":type) &&
+                (wanted>0?x.Int("id")==wanted:type!="secondary" && x.Yes("selected") && x.Int("id")!=data.Int("secondary-sid",-1)));
             if (tr != null) return TrackKey(tr);
             return data.Str(type == "audio" ? "aid" : "sid") == "auto" ? null : "off";
         }
         public static Snapshot Capture(PlaybackSample sample, Film film, Library state)
         {
             var snap=From(film,state);
-            snap.Position=sample.Pos; snap.Speed=sample.Speed;
+            snap.Position=sample.Pos; snap.Speed=sample.Raw.Num("user-data/aurora-hold",sample.Speed);
             snap.Volume=sample.Raw.Num("volume",state.Volume); snap.Mute=sample.Raw.Yes("mute");
             snap.Pause=sample.Paused; snap.SubDelay=sample.Raw.Num("sub-delay");
             snap.AudioDelay=sample.Raw.Num("audio-delay");
             snap.Audio=Selected(sample.Raw,"audio"); snap.Subtitle=Selected(sample.Raw,"sub");
+            snap.Adjustments=new Map();
+            foreach(string field in new[]{"video-rotate","video-zoom","video-pan-x","video-pan-y","keepaspect",
+                "deband","audio-pitch-correction","contrast","brightness","gamma","saturation","hue","loop-file"})
+            {
+                object value=sample.Raw.Value(field);
+                if(value!=null)snap.Adjustments[field]=value;
+            }
+            snap.Secondary=Selected(sample.Raw,"secondary");snap.SecondaryDelay=sample.Raw.Num("secondary-sub-delay");
+            snap.SubHidden=!sample.Raw.Yes("sub-visibility");snap.SecondaryHidden=!sample.Raw.Yes("secondary-sub-visibility");
+            snap.SubScale=sample.Raw.Num("sub-scale",1);snap.SubPosition=sample.Raw.Num("sub-pos",100);
             var ext=sample.Raw.Seq("track-list").OfType<Map>().Where(t => t.Yes("external") &&
                 File.Exists(t.Str("external-filename"))).ToList();
             snap.AudioFiles=ext.Where(t => t.Str("type")=="audio").Select(t => t.Str("external-filename")).ToArray();
@@ -53,9 +71,9 @@ namespace Aurora
         static async Task SelectTrack(Mpv m, Map tracks, string type, string wanted, bool strict)
         {
             if (String.IsNullOrEmpty(wanted)) return;
-            string prop=type == "audio" ? "aid" : "sid";
+            string prop=type == "audio" ? "aid" : type=="secondary"?"secondary-sid":"sid";
             if (wanted=="off") { await m.Set(prop,"no"); return; }
-            var tr=tracks.Seq("track-list").OfType<Map>().FirstOrDefault(t => t.Str("type")==type &&
+            var tr=tracks.Seq("track-list").OfType<Map>().FirstOrDefault(t => t.Str("type")== (type=="secondary"?"sub":type) &&
                 String.Equals(TrackKey(t),wanted,StringComparison.OrdinalIgnoreCase));
             if (tr != null) await m.Set(prop,tr.Int("id"));
             else if (strict) throw new IOException("目标内核缺少已选择的" + (type=="audio" ? "音轨" : "字幕"));
@@ -75,16 +93,28 @@ namespace Aurora
             tracks=await m.Read("track-list");
             await SelectTrack(m, tracks,"audio",Audio,strict);
             await SelectTrack(m, tracks,"sub",Subtitle,strict);
+            if(Secondary!=null && Secondary!="off" && Secondary!=Subtitle)
+                await SelectTrack(m,tracks,"secondary",Secondary,strict);
+            if(SubHidden)await m.Set("sub-visibility",false);
+            if(SecondaryHidden)await m.Set("secondary-sub-visibility",false);
+            if(SecondaryDelay!=0)await m.Set("secondary-sub-delay",SecondaryDelay);
+            if(SubScale.HasValue)await m.Set("sub-scale",SubScale.Value);
+            if(SubPosition.HasValue)await m.Set("sub-pos",SubPosition.Value);
+            if(Adjustments!=null)
+                foreach(var change in Adjustments)await m.Set(change.Key,change.Value);
             await m.Set("sub-delay",SubDelay);
             await m.Set("audio-delay",AudioDelay);
             await m.Set("speed",Speed);
             await m.Set("volume",Volume);
             await m.Set("mute",Mute);
             if (!strict) return;
-            var check=await m.Read("time-pos","pause","speed","volume","mute","sub-delay","audio-delay","track-list","aid","sid");
+            var check=await m.Read("time-pos","pause","speed","volume","mute","sub-delay","audio-delay","track-list","aid","sid",
+                "secondary-sid","sub-visibility","secondary-sub-visibility","secondary-sub-delay","sub-scale","sub-pos");
             if (!check.Yes("pause") || Math.Abs(check.Num("speed")-Speed)>.001 ||
                 Math.Abs(check.Num("volume")-Volume)>.51 || check.Yes("mute")!=Mute ||
                 Math.Abs(check.Num("sub-delay")-SubDelay)>.002 || Math.Abs(check.Num("audio-delay")-AudioDelay)>.002 ||
+                check.Yes("sub-visibility")==SubHidden || Math.Abs(check.Num("secondary-sub-delay")-SecondaryDelay)>.002 ||
+                (Secondary!=null && Secondary!="off" && !String.Equals(Selected(check,"secondary"),Secondary,StringComparison.OrdinalIgnoreCase)) ||
                 (Audio!=null && !String.Equals(Selected(check,"audio"),Audio,StringComparison.OrdinalIgnoreCase)) ||
                 (Subtitle!=null && !String.Equals(Selected(check,"sub"),Subtitle,StringComparison.OrdinalIgnoreCase)))
                 throw new IOException("目标内核的音轨、字幕或播放状态与原会话不符");
@@ -130,6 +160,7 @@ namespace Aurora
         public string LocalPath { get { return state.LocalExe; } }
         public bool Busy { get { return busy || disposed; } }
         public bool Running { get { return Session != null && Session.Alive; } }
+        public bool ReturnToFull {get;private set;}
         public bool NetworkInterrupted
         {
             get
@@ -197,7 +228,11 @@ namespace Aurora
             f.Audio=Snapshot.Selected(Last.Raw,"audio");
             f.Subtitle=Snapshot.Selected(Last.Raw,"sub");
             f.SubDelay=Last.Raw.Num("sub-delay"); f.AudioDelay=Last.Raw.Num("audio-delay");
-            state.Speed=Last.Speed; state.Volume=Last.Raw.Num("volume",state.Volume); state.Mute=Last.Raw.Yes("mute");
+            f.SubHidden=!Last.Raw.Yes("sub-visibility");
+            f.SubScale=Last.Raw.Num("sub-scale",1); f.SubPosition=Last.Raw.Num("sub-pos",100);
+            f.Secondary=Snapshot.Selected(Last.Raw,"secondary"); f.SecondaryDelay=Last.Raw.Num("secondary-sub-delay");
+            f.SecondaryHidden=!Last.Raw.Yes("secondary-sub-visibility");
+            state.Speed=Last.Raw.Num("user-data/aurora-hold",Last.Speed); state.Volume=Last.Raw.Num("volume",state.Volume); state.Mute=Last.Raw.Yes("mute");
         }
 
         public async Task<bool> Open(Film film, Engine engine, Probe info, string api = null, bool keepLimits = false, bool? detached = null)
@@ -260,6 +295,7 @@ namespace Aurora
                 int next=1-slot;
                 bool separate=engine==Engine.Neural || (detached ?? (api=="vulkan" && wanted.Motion>0 &&
                     wanted.Scene!=Scene.Original && engine==Engine.Aurora && info.Motion));
+                bool preserveFull=old!=null && Last!=null && Last.Raw.Yes("fullscreen");
                 IntPtr target=separate ? IntPtr.Zero : view(next);
                 if (target==IntPtr.Zero && !separate) throw new IOException("视频区域还未就绪");
 
@@ -278,7 +314,7 @@ namespace Aurora
                         // Probe the duration first on a fresh capture. An expired alias must never
                         // seek past EOF or jump into another video before the stream has been identified.
                         double start=film.Network!=null && !same ? 0 : snap.Position;
-                        await newSession.Start(film.Path,target,start,snap.Speed,snap.Volume,snap.Mute,neuralFull ? new[]{"--fullscreen=yes"} : null,film.Network,neuralPercent);
+                        await newSession.Start(film.Path,target,start,snap.Speed,snap.Volume,snap.Mute,separate && (preserveFull || neuralFull) ? new[]{"--fullscreen=yes"} : null,film.Network,neuralPercent);
                         var picture=await newSession.Picture(start, engine==Engine.Neural ? 26 : 14);
                         if (film.Network!=null)
                         {
@@ -306,6 +342,7 @@ namespace Aurora
                     }
                 }
                 await snap.Restore(newSession,same);
+                if(state.SkipChapters)await newSession.Command("script-message-to","daily","aurora-skip",same?"keep":"yes");
                 if (same) await newSession.Picture(snap.Position);
                 if (disposed) throw new OperationCanceledException();
                 var ready=await PlaybackSample.Read(newSession);
@@ -323,7 +360,9 @@ namespace Aurora
                 neuralStart=clock.Elapsed.TotalSeconds;checkAfter=0;
                 film.Viewed=DateTime.UtcNow.Ticks;
                 Applied=null; proposed=null; runningSince=0; lastKey=0; keyPresses.Clear(); Neural="";
+                ReturnToFull=preserveFull && old!=null && old.Detached && !Session.Detached;
                 show(engine==Engine.Neural ? -1 : Session.Detached ? -2 : slot);
+                ReturnToFull=false;
                 Reconsider(!keepLimits);
                 if (Session.Api!=api && !keepLimits)
                 {
@@ -490,7 +529,7 @@ namespace Aurora
                     await LeaveNeural("未满足安全条件或未检测到神经求值");return;
                 }
                 var plan=EnhancementPolicy.Decide(s.Input,d,preferences,features,limits);
-                if (s.Waiting || s.End || !s.Input.Ready || d.ViewW<=0 || d.ViewH<=0) { guard.Reset(now); return; }
+                if (s.Waiting || s.End || s.Raw.Value("user-data/aurora-hold")!=null || !s.Input.Ready || d.ViewW<=0 || d.ViewH<=0) { guard.Reset(now); return; }
                 if (proposed!=plan.Key) { proposed=plan.Key; changed=now; }
                 bool needsChange=Applied==null || Applied.Key!=plan.Key;
                 if (needsChange)

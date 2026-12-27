@@ -20,7 +20,20 @@ namespace Aurora
         static readonly int[] Rates={0,1,2,4};
         static readonly string[] RateNames={"补帧关闭","自动 2× / 4×","最高 2×","最高 4×"};
         static readonly string[] Engines={"标准 · mpv","自选 · mpv","本机 · ReShade"};
-        static readonly double[] Speeds={.5,.75,1,1.25,1.5,1.75,2};
+        static readonly double[] Speeds={.25,.5,.75,1,1.1,1.2,1.25,1.5,1.75,2,2.5,3};
+        void PaintSpeed(double speed)
+        {
+            var box=Combo("Speed");
+            int at=Array.FindIndex(Speeds,v=>Math.Abs(v-speed)<.0001);
+            if(at<0)
+            {
+                if(box.Items.Count==Speeds.Length)box.Items.Add(new ComboBoxItem());
+                ((ComboBoxItem)box.Items[Speeds.Length]).Content=speed.ToString("0.##")+"×";
+                at=Speeds.Length;
+            }
+            else if(box.Items.Count>Speeds.Length)box.Items.RemoveAt(Speeds.Length);
+            box.SelectedIndex=at;
+        }
         static string FactorLabel(double n) { return n==0 ? "自动倍率" : n.ToString("0.##")+"×"; }
         Preferences CurrentOptions { get { return State.For(Player.Current); } }
         // Playback controls always copy on first edit. Only home/settings change global defaults.
@@ -46,7 +59,7 @@ namespace Aurora
         void Choices(bool global)
         {
             Func<Preferences> get=()=>global ? State.Defaults : EditOptions;
-            Options(global?"DefaultScene":"MorePreset",SceneNames,i=>{ get().Scene=(Scene)i; Changed(global); });
+            Options(global?"DefaultScene":"MorePreset",SceneNames,i=>{ get().ManualShader=0; get().Scene=(Scene)i; Changed(global); });
             Options(global?"DefaultAim":"Aim",Aims,i=>{ get().Aim=(Aim)i; Changed(global); });
             Options(global?"DefaultCap":"Cap",Ceilings.Select(x=>x==0?"自动上限":x+"p"),i=>{ get().Ceiling=Ceilings[i]; Changed(global); });
             Options(global?"DefaultManual":"Manual",Factors.Select(FactorLabel),i=>{ get().Manual=Factors[i]; Changed(global); });
@@ -66,9 +79,10 @@ namespace Aurora
                 Changed(false);
             });
             ToggleOption("AutoNext",on=>{ State.AutoNext=on; Dirty(); });
-            Options("Preset",SceneNames,i=>{ EditOptions.Scene=(Scene)i; Changed(false); });
+            Options("Preset",SceneNames,i=>{ EditOptions.ManualShader=0; EditOptions.Scene=(Scene)i; Changed(false); });
             Options("Engine",Engines,async i=>await Safe(()=>SelectEngine((Engine)i)));
             Options("Speed",Speeds.Select(v=>v.ToString("0.##")+"×"),async i=>await Safe(async ()=>{
+                if(i>=Speeds.Length)return;
                 if (Player.Busy) { UpdateOptions(); return; }
                 if (!Player.Running || await Player.Set("speed",Speeds[i]))
                 { State.Speed=Speeds[i]; Dirty(); }
@@ -81,6 +95,7 @@ namespace Aurora
             });
             OnTask("Bind",BindLocal);
             OnTask("Import",ImportPrivate);
+            OnTask("ImportShaders",ImportShaders);
             OnTask("AddMotion",AcquireMotion);
             OnTask("SwitchCore",()=>SelectEngine(Engine.Aurora));
             On("Manage",ShowSetup);
@@ -170,7 +185,7 @@ namespace Aurora
                     options[i].IsEnabled=i==0?officialValid:i==1?local:PrivateImport.NeuralReady;
                     options[i].ToolTip=i==0?"可在设置中一键获取官方内核":i==1?"在设置中指定本地 mpv.exe":"在设置中导入本机独立渲染扩展";
                 }
-                Combo("Speed").SelectedIndex=Array.IndexOf(Speeds,State.Speed);
+                PaintSpeed(State.Speed);
                 Combo("Preset").SelectedIndex=(int)CurrentOptions.Scene;
                 Combo("Preset").IsEnabled=Player.Current!=null && Player.Engine!=Engine.Neural;
                 bool custom=Player.Current!=null && Player.Current.Custom!=null;

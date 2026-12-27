@@ -94,30 +94,52 @@ namespace Aurora
         }
         [System.Runtime.InteropServices.DllImport("shlwapi.dll",CharSet=System.Runtime.InteropServices.CharSet.Unicode)]
         static extern int StrCmpLogicalW(string a,string b);
-        internal static string SiblingVideo(string path,int direction)
+        internal static int NaturalOrder(string a,string b)
         {
-            if(String.IsNullOrWhiteSpace(path) || !Path.IsPathRooted(path) || !File.Exists(path))return null;
+            int c=StrCmpLogicalW(a,b);
+            return c!=0?c:StringComparer.OrdinalIgnoreCase.Compare(a,b);
+        }
+        internal static string[] Nearby(string path)
+        {
+            if(String.IsNullOrWhiteSpace(path) || !Path.IsPathRooted(path) || !File.Exists(path))return new string[0];
             try
             {
                 string folder=Path.GetDirectoryName(path);
-                if((File.GetAttributes(folder)&FileAttributes.ReparsePoint)!=0)return null;
-                // Browse this one directory only, without adding every file to the permanent library.
-                var items=Directory.EnumerateFiles(folder).Where(Video)
-                    .Where(x=>(File.GetAttributes(x)&FileAttributes.ReparsePoint)==0).ToList();
-                items.Sort((a,b)=>{int c=StrCmpLogicalW(Path.GetFileName(a),Path.GetFileName(b));return c!=0?c:StringComparer.OrdinalIgnoreCase.Compare(a,b);});
-                int index=items.FindIndex(x=>String.Equals(x,path,StringComparison.OrdinalIgnoreCase));
-                int next=index+direction;
-                return index>=0 && next>=0 && next<items.Count?items[next]:null;
+                if((File.GetAttributes(folder)&FileAttributes.ReparsePoint)!=0)return new[]{path};
+                var items=new List<string>();
+                foreach(string item in Directory.EnumerateFiles(folder).Where(Video))
+                {
+                    try {if((File.GetAttributes(item)&FileAttributes.ReparsePoint)==0)items.Add(item);}
+                    catch(IOException){continue;}
+                    catch(UnauthorizedAccessException){continue;}
+                }
+                items.Sort((a,b)=>NaturalOrder(Path.GetFileName(a),Path.GetFileName(b)));
+                return items.ToArray();
             }
-            catch(IOException){return null;}
-            catch(UnauthorizedAccessException){return null;}
-            catch(ArgumentException){return null;}
+            catch(IOException){return new[]{path};}
+            catch(UnauthorizedAccessException){return new[]{path};}
+            catch(ArgumentException){return new[]{path};}
+        }
+        internal static string SiblingVideo(string path,int direction)
+        {
+            var items=Nearby(path);
+            int index=Array.FindIndex(items,x=>String.Equals(x,path,StringComparison.OrdinalIgnoreCase));
+            int next=index+direction;
+            return index>=0 && next>=0 && next<items.Length ? items[next] : null;
+        }
+        internal static bool Subtitle(string path)
+        {
+            return new[]{".srt",".ass",".ssa",".vtt",".sup",".sub",".idx",".smi",".lrc"}.Contains(Path.GetExtension(path),StringComparer.OrdinalIgnoreCase);
+        }
+        internal static bool Audio(string path)
+        {
+            return new[]{".m4a",".aac",".mp3",".wav",".ac3",".eac3",".dts",".flac",".opus",".ogg",".mka",".weba",".wma",".alac"}.Contains(Path.GetExtension(path),StringComparer.OrdinalIgnoreCase);
         }
         public static bool Video(string path)
         {
             return !String.IsNullOrWhiteSpace(path) && !path.Contains("://") &&
                 new[] { ".mkv",".mp4",".webm",".m4v",".avi",".mov",".flv",".ts",".m2ts",".mts",".wmv",
-                ".mpg",".mpeg",".vob",".rmvb",".asf",".3gp",".ogv",".mxf",".divx",".f4v",".y4m" }
+                ".mpg",".mpeg",".vob",".rmvb",".asf",".3gp",".ogv",".mxf",".divx",".f4v",".y4m",".m2v",".mpe",".m2t",".ogm",".3g2",".h264",".h265",".hevc",".h26x",".rm",".m1v",".av1",".ivf",".ogx" }
                 .Contains(Path.GetExtension(path), StringComparer.OrdinalIgnoreCase);
         }
         public static bool Same(string a, string b)
@@ -151,6 +173,12 @@ namespace Aurora
         public string Audio { get; set; }
         public string Subtitle { get; set; }
         public double SubDelay { get; set; }
+        public bool SubHidden {get;set;}
+        public double? SubScale {get;set;}
+        public double? SubPosition {get;set;}
+        public string Secondary {get;set;}
+        public double SecondaryDelay {get;set;}
+        public bool SecondaryHidden {get;set;}
         public double AudioDelay { get; set; }
         public List<string> ExtraSubs { get; set; }
         public List<string> ExtraAudio { get; set; }
@@ -175,6 +203,7 @@ namespace Aurora
         public bool Rotate { get; set; }
         public bool Mute { get; set; }
         public bool AutoNext { get; set; }
+        public bool SkipChapters { get; set; }
         public double Volume { get; set; }
         public double Speed { get; set; }
         public string LocalExe { get; set; }
@@ -213,6 +242,8 @@ namespace Aurora
                     foreach (var f in state.Films)
                     {
                         if (f.Custom != null) f.Custom.Normalize();
+                        if(f.SubScale<.1 || f.SubScale>10) f.SubScale=null;
+                        if(f.SubPosition<0 || f.SubPosition>150) f.SubPosition=null;
                         if (f.ExtraAudio == null) f.ExtraAudio = new List<string>();
                         if (f.ExtraSubs == null) f.ExtraSubs = new List<string>();
                     }

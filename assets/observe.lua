@@ -16,7 +16,7 @@ local function post(action)
     mp.set_property_native("user-data/aurora-key", {id=serial, action=action, events=recent})
 end
 local function binding(key, action)
-    mp.add_forced_key_binding(key, "aurora-"..action, function() post(action) end)
+    mp.add_forced_key_binding(key, "aurora-"..action.."-"..key, function() post(action) end)
 end
 binding("Alt+6","switch")
 binding("Alt+5","motion")
@@ -37,11 +37,33 @@ binding("F1","sub-delay-down")
 binding("F2","sub-delay-up")
 binding("F3","sub-prev")
 binding("F4","sub-next")
-binding("F5","audio-delay-down")
-binding("F6","audio-delay-up")
+if os.getenv("AURORA_NEURAL") ~= "1" then
+    binding("F5","audio-delay-down")
+    binding("F6","audio-delay-up")
+end
 binding("F7","audio-prev")
 binding("F8","audio-next")
+binding("F9","playlist")
+binding("Shift+F9","manage")
 binding("F10","screenshot")
+binding("Alt+ENTER","full")
+binding("Alt+7","status")
+binding("Ctrl+q","open")
+binding("Ctrl+O","append")
+binding("Alt+h","hdr")
+binding("Ctrl+Alt+v","status")
+binding("Ctrl+Alt+1","anime-no-deband")
+binding("Ctrl+Alt+2","vsr-no-deband")
+binding("Ctrl+Alt+3","vsr-deband")
+binding("Ctrl+Alt+4","original")
+binding("Ctrl+`","original")
+binding("Ctrl+4","film")
+binding("Ctrl+7","manual-art")
+binding("Ctrl+1","shader-1")
+binding("Ctrl+2","shader-2")
+binding("Ctrl+3","shader-3")
+binding("Ctrl+5","shader-5")
+binding("Ctrl+6","shader-6")
 binding("F11","full")
 binding("F12","sub-visible")
 binding("Ctrl+Shift+LEFT","chapter-prev")
@@ -56,14 +78,38 @@ binding("L","ab-loop")
 binding("f","full")
 binding("ESC","escape")
 binding("ENTER","enter")
+-- The player disables weak default input bindings. The OSC installs its
+-- own, higher-priority mouse section only inside the visible controls.
+binding("MBTN_LEFT_DBL","double")
+binding("MBTN_LEFT","click")
+binding("MBTN_RIGHT","panel")
+binding("WHEEL_UP","wheelup")
+binding("WHEEL_DOWN","wheeldown")
+mp.register_script_message("aurora-full", function() post("full") end)
+mp.register_script_message("aurora-play", function() post("pause") end)
+mp.register_script_message("aurora-status-toggle", function() post("status") end)
+mp.register_script_message("aurora-prev", function() post("playlist-prev") end)
+mp.register_script_message("aurora-next", function() post("playlist-next") end)
+mp.register_script_message("aurora-menu", function() post("actions") end)
 if not native then
-    binding("MBTN_LEFT_DBL","double")
-    binding("MBTN_LEFT","click")
-    binding("MBTN_RIGHT","panel")
-    binding("WHEEL_UP","wheelup")
-    binding("WHEEL_DOWN","wheeldown")
+    mp.register_script_message("aurora-viewport", function(mode)
+        local full = mode == "full"
+        mp.set_property_bool("fullscreen", full)
+        mp.commandv("script-message-to","osc","osc-visibility",full and "auto" or "never","silent")
+        mp.set_property_bool("user-data/aurora-full",full)
+    end)
 end
 mp.register_script_message("switch-engine", function() post("switch") end)
+mp.register_script_message("aurora-choose", function(raw)
+    local menu = require("mp.utils").parse_json(raw)
+    if not menu or type(menu.items) ~= "table" or #menu.items == 0 then return end
+    mp.commandv("script-message-to","osc","osc-hide")
+    require("mp.input").select({
+        prompt = menu.prompt, items = menu.items, default_item = menu.selected,
+        submit = function(i) post("choice:" .. menu.id .. ":" .. i) end,
+    })
+end)
+mp.register_script_message("aurora-daily", function(action) post(action) end)
 -- Dedicated ASS layer survives embedded/native fullscreen and does not replace the OSC.
 local overlay = mp.create_osd_overlay("ass-events")
 overlay.res_x, overlay.res_y = 1280, 720
@@ -124,6 +170,11 @@ local function collect()
         if desc:find("Chroma From Luma",1,true) then active.cfl = true end
         if desc:find("SSimDownscaler",1,true) then active.ssim = true end
         if desc:find("Aurora detail",1,true) then active.detail = true end
+        if desc:find("Adaptive_sharpen_lite_RT",1,true) then active.local_shader=1 end
+        if desc:find("Anime4K",1,true) and desc:find("Depth-to-Space",1,true) then active.local_shader=2 end
+        if desc:find("CuNNy",1,true) and desc:find("out-shuffle",1,true) then active.local_shader=3 end
+        if desc:find("nnedi3",1,true) and desc:find("double_x",1,true) then active.local_shader=5 end
+        if desc:find("ravu_r2",1,true) and desc:find("step2",1,true) then active.local_shader=6 end
     end
     active.frames = frames((passes.fresh or {})[1])
     active.epoch, active.at = epoch, mp.get_time()

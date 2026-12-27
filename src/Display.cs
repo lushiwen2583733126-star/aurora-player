@@ -157,6 +157,14 @@ namespace Aurora
             IntPtr parent,IntPtr id,IntPtr module,IntPtr param);
         [DllImport("user32.dll")] static extern bool DestroyWindow(IntPtr hwnd);
         public IntPtr Hwnd { get; private set; }
+        // mpv disables its Win32 child when embedded. Let the WPF viewport handle
+        // clicks, capture and drag/drop instead of losing them in the STATIC host.
+        protected override IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wp, IntPtr lp, ref bool handled)
+        {
+            const int WM_NCHITTEST = 0x84, HTTRANSPARENT = -1;
+            if (msg == WM_NCHITTEST) { handled=true; return new IntPtr(HTTRANSPARENT); }
+            return base.WndProc(hwnd,msg,wp,lp,ref handled);
+        }
         protected override HandleRef BuildWindowCore(HandleRef parent)
         {
             Hwnd = CreateWindowEx(0, "STATIC", "", 0x56000004,0,0,16,16,parent.Handle,IntPtr.Zero,IntPtr.Zero,IntPtr.Zero);

@@ -3,6 +3,7 @@ using System;
 using System.Diagnostics;
 using System.IO;
 using System.IO.Pipes;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Security.AccessControl;
 using System.Security.Principal;
@@ -20,6 +21,23 @@ namespace Aurora
             WindowsIdentity.GetCurrent().User.Value+"|"+Process.GetCurrentProcess().SessionId);
         const int Maximum=65536;
         readonly Action<string> receive;
+        internal const string LocalPrefix="aurora-files-v1:";
+        internal static string PackFiles(string[] args)
+        {
+            var files=args.Where(x=>PlaySequence.LocalPath(x) && (Files.Video(x) || Files.Audio(x) ||
+                Files.Subtitle(x) || PlaySequence.IsList(x)) && File.Exists(x)).Select(Path.GetFullPath).ToArray();
+            if(files.Length==0)return null;
+            var payload=LocalPrefix+Json.Encode(files);
+            return Utf8.GetByteCount(payload)<=Maximum?payload:null;
+        }
+        internal static string[] UnpackFiles(string text)
+        {
+            if(!text.StartsWith(LocalPrefix,StringComparison.Ordinal))throw new InvalidDataException();
+            string[] files=Json.Decode<string[]>(text.Substring(LocalPrefix.Length));
+            if(files==null || files.Length==0 || files.Any(f=>!PlaySequence.LocalPath(f) || !Path.IsPathRooted(f) ||
+                !(Files.Video(f) || Files.Audio(f) || Files.Subtitle(f) || PlaySequence.IsList(f))))throw new InvalidDataException();
+            return files;
+        }
         volatile bool closed;
         NamedPipeServerStream current;
         [DllImport("kernel32.dll")] static extern bool GetNamedPipeServerProcessId(SafePipeHandle pipe,out int id);
@@ -30,7 +48,7 @@ namespace Aurora
             using(var self=Process.GetCurrentProcess())
                 return peer.SessionId==self.SessionId && Files.Same(peer.MainModule.FileName,self.MainModule.FileName);
         }
-        internal static string ReadLine(Stream input)
+        internal static string ReadLine(Stream input,bool trustedPipe=false)
         {
             using(var timeout=new Timer(_=>input.Dispose(),null,8000,Timeout.Infinite))
             using(var buf=new MemoryStream())
@@ -46,7 +64,8 @@ namespace Aurora
                 }
                 if(buf.Length==0 || buf.Length>Maximum) throw new InvalidDataException();
                 string text=Utf8.GetString(buf.ToArray()).TrimStart('\uFEFF').TrimEnd('\r');
-                CatStream.Parse(text);
+                if(trustedPipe && text.StartsWith(LocalPrefix,StringComparison.Ordinal))UnpackFiles(text);
+                else CatStream.Parse(text); // --cat-stdin can never request local file access.
                 return text;
             }
         }
@@ -97,7 +116,7 @@ namespace Aurora
                         pipe.WaitForConnection();
                         int id;
                         if(!GetNamedPipeClientProcessId(pipe.SafePipeHandle,out id) || !SameInstall(id)) continue;
-                        string text=ReadLine(pipe);
+                        string text=ReadLine(pipe,true);
                         receive(text);
                         pipe.WriteByte(1); pipe.Flush();
                     }

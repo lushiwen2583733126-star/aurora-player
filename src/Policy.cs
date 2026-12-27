@@ -9,7 +9,7 @@ namespace Aurora
     public enum Scene { Auto, Anime, Classic, Film, Original, Clean, Vsr }
     public enum Aim { Window, Screen, UHD }
     public enum Engine { Aurora, Local, Neural }
-    public enum Route { Direct, Resample, Detail, Art, Light, Classic, Film, Rtx, Motion, Neural, Clean }
+    public enum Route { Direct, Resample, Detail, Art, Light, Classic, Film, Rtx, Motion, Neural, Clean, LocalShader }
 
     public sealed class Preferences
     {
@@ -22,10 +22,12 @@ namespace Aurora
         public bool TrueHdr { get; set; }
         public int NeuralMode {get;set;} // 0 standard, 1 opt-in automatic, 2 this film only
         public bool QualityFirst { get; set; }
+        public int ManualShader {get;set;}
         public Preferences() { Rtx = true; QualityFirst = true; }
         public Preferences Copy() { return (Preferences)MemberwiseClone(); }
         public void Normalize()
         {
+            if((ManualShader!=7 && !OptionalShaders.Optional(ManualShader)) || Scene!=Scene.Anime)ManualShader=0;
             if(NeuralMode<0 || NeuralMode>2)NeuralMode=0;
             if (!Enum.IsDefined(typeof(Scene), Scene)) Scene = Scene.Auto;
             if (!Enum.IsDefined(typeof(Aim), Aim)) Aim = Aim.Window;
@@ -66,7 +68,7 @@ namespace Aurora
 
     public sealed class Surface
     {
-        public int Width, Height, ViewW, ViewH, X, Y, Dpi = 96;
+        public int Width, Height, ViewW, ViewH, PictureW, PictureH, X, Y, Dpi = 96;
         public double Hz;
         public bool Hdr, HdrKnown;
         public string Name, Adapter;
@@ -152,14 +154,15 @@ namespace Aurora
         public int RequestedW, RequestedH;      // requested fit before choosing/bypassing the enhancement route
         public Aim TargetAim;
         public int Multiplier = 1;
+        public int ManualShader;
         public bool Hdr, Ssim, FastOutput, RestoreLines;
         public string Reason = "";
-        public bool Shader { get { return Route == Route.Art || Route == Route.Light || Route == Route.Classic || Route == Route.Clean || Route == Route.Film; } }
+        public bool Shader { get { return Route == Route.LocalShader || Route == Route.Art || Route == Route.Light || Route == Route.Classic || Route == Route.Clean || Route == Route.Film; } }
         public bool Enhanced { get { return Shader || Route == Route.Detail || Route == Route.Rtx || Route == Route.Motion; } }
         public string Key
         {
             get { return Route + "/" + (Route == Route.Rtx ? Scale.ToString("0.000000", CultureInfo.InvariantCulture) : "-")
-                    + "/" + Hdr + "/" + Ssim + "/" + Multiplier + "/" + FastOutput + "/" + RestoreLines; }
+                    + "/" + Hdr + "/" + Ssim + "/" + Multiplier + "/" + FastOutput + "/" + RestoreLines + "/" + ManualShader; }
         }
         public string Name
         {
@@ -167,6 +170,7 @@ namespace Aurora
             {
                 switch (Route)
                 {
+                    case Route.LocalShader: return OptionalShaders.Names[ManualShader];
                     case Route.Art: return RestoreLines ? "ArtCNN C4F32 DS · 线条" : "ArtCNN C4F32";
                     case Route.Light: return "ArtCNN C4F16";
                     case Route.Classic: return "ArtCNN C4F32 DS";
@@ -206,7 +210,8 @@ namespace Aurora
             else
             {
                 if (d.ViewW <= 0 || d.ViewH <= 0) return 0;
-                n = Fit(Math.Min(d.ViewW, d.Width), Math.Min(d.ViewH, d.Height), s);
+                n = Fit(Math.Min(d.PictureW>0?d.PictureW:d.ViewW,d.Width),
+                        Math.Min(d.PictureH>0?d.PictureH:d.ViewH,d.Height),s);
                 int edge = s.EffectiveFps > 90 ? 1080 : s.EffectiveFps > 60.1 ? 1440 : 2160;
                 n = Math.Min(n, Cap(edge, s));
             }
@@ -309,10 +314,12 @@ namespace Aurora
             // Both axes of the original luma plane must be enlarged enough.
             var scene=lines ? (Math.Min(s.W,s.H)<=576 ? Scene.Classic : Scene.Anime) : o.Scene;
             bool anime=scene==Scene.Anime || scene==Scene.Classic || scene==Scene.Clean;
-            double view=Fit(Math.Min(d.ViewW,d.Width),Math.Min(d.ViewH,d.Height),s);
+            double view=Fit(Math.Min(d.PictureW>0?d.PictureW:d.ViewW,d.Width),
+                Math.Min(d.PictureH>0?d.PictureH:d.ViewH,d.Height),s);
             double par=s.Par>0 && s.Par<32 ? s.Par : 1;
             double ratio=Math.Min(view,n)*Math.Min(1,par);
-            double threshold=anime ? 1.3 : 1.2;
+            int manual=scene==Scene.Anime?o.ManualShader:0;
+            double threshold=manual==1?1.0:manual==2 || manual==5 || manual==6?1.2:anime ? 1.3 : 1.2;
             double rate=s.EffectiveFps>0 ? s.EffectiveFps : 60;
             double work=s.Pixels*rate;
             bool budget=s.Pixels<=2560L*1440 && rate<=60.1 &&
@@ -322,6 +329,13 @@ namespace Aurora
                 if (ratio<=threshold+.001) return end(Route.Resample,"可见放大较小，跳过固定 2× 模型");
                 return end(Route.Resample,"按帧率和分辨率控制负载");
             }
+            if(OptionalShaders.Optional(manual))
+            {
+                if(!System.IO.File.Exists(OptionalShaders.FileName(manual)))return end(Route.Resample,"缺少本机着色器，请在设置中重新导入");
+                p.ManualShader=manual;
+                return end(Route.LocalShader,"手选单一着色器");
+            }
+            if(manual==7 && !l.Light){p.ManualShader=7;return end(Route.Art,"手选 ArtCNN 单模型");}
             // SSim only contributes on a real downscale from the 2x intermediate.
             p.Ssim=view<1.999 && work<=74e6 && !l.Light;
             if (!anime) return end(Route.Film,automatic ? "通用 2× 模型" : "");

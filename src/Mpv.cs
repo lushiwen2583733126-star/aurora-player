@@ -125,7 +125,7 @@ namespace Aurora
                 "--screenshot-format=png", "--screenshot-png-compression=1", "--screenshot-high-bit-depth=no",
                 "--start=" + Json.Format(Math.Max(0, position)), "--speed=" + Json.Format(speed),
                 "--volume=" + Json.Format(volume), "--mute=" + (mute ? "yes" : "no"),
-                "--sub-auto=fuzzy", "--audio-file-auto=no", "--osd-level=1",
+                "--sub-auto=fuzzy", "--audio-file-auto=no", "--osd-level=1", "--osd-bar=no",
                 "--osd-font=Microsoft YaHei UI", "--osd-font-size=28",
                 "--vo=" + (Api == "basic" ? "direct3d" : "gpu-next")
             };
@@ -139,7 +139,13 @@ namespace Aurora
             else
             {
                 args.Add("--script=" + Path.Combine(Files.Assets, "observe.lua"));
-                args.Add(Detached ? "--osc=yes" : "--osc=no");
+                args.Add("--script=" + Path.Combine(Files.Assets, "daily.lua"));
+                if (!remote && Engine==Engine.Aurora) args.Add("--script=" + Path.Combine(Files.Assets, "preview.lua"));
+                // The VO renders its own controls. In --wid mode the shell owns the
+                // window and enables the OSC only while its normal toolbar is hidden.
+                args.Add("--osc=yes");
+                args.Add("--script-opts=" + OscOptions(Detached));
+                if (!Detached) args.Add("--no-window-dragging");
                 if (Detached) args.Add(external && neuralPercent>0 ? "--geometry=1920x1080" : "--geometry=1060x600");
             }
             if (host != IntPtr.Zero) args.Add("--wid=" + host.ToInt64());
@@ -163,7 +169,10 @@ namespace Aurora
                 info.EnvironmentVariables["NO_PROXY"]="127.0.0.1,localhost";
             }
             info.EnvironmentVariables["AURORA_STATS"] = Stats;
+            if(!Probe && !remote && Engine==Engine.Aurora)info.EnvironmentVariables["AURORA_PREVIEW_EXE"]=Exe;
             info.EnvironmentVariables["AURORA_NATIVE"] = Detached ? "1" : "0";
+            info.EnvironmentVariables["AURORA_NEURAL"] = external ? "1" : "0";
+            info.EnvironmentVariables["AURORA_REMOTE"] = remote ? "1" : "0";
             if (!Probe && Api == "vulkan" && Engine == Engine.Aurora && PrivateImport.VfgReady)
             {
                 info.EnvironmentVariables["AURORA_VFG"] = PrivateImport.Vfg;
@@ -255,6 +264,37 @@ namespace Aurora
             return a.Value("data");
         }
         public Task<object> Set(string property, object value) { return Command("set_property", property, value); }
+        internal static string OscOptions(bool detached)
+        {
+            return String.Join(",",new[] {
+                "osc-visibility="+(detached?"auto":"never"), "osc-layout=bottombar",
+                "osc-max_thumb_size=360",
+                "osc-windowcontrols=no", "osc-vidscale=yes", "osc-timetotal=yes",
+                "osc-deadzonesize=0.91", "osc-hidetimeout=1650", "osc-fadeduration=120",
+                "osc-seekbarkeyframes=no", "osc-seekbarstyle=knob", "osc-seekbarhandlesize=0.85",
+                "osc-background_color=#07121E", "osc-boxalpha=38", "osc-timecode_color=#80EDCE",
+                "osc-dynamic_margins=yes", "osc-sub_margins=yes", "osc-boxvideo=no",
+                "osc-fullscreen_mbtn_left_command=script-message aurora-full",
+                "osc-fullscreen_mbtn_right_command=script-message aurora-full",
+                "osc-play_pause_mbtn_left_command=script-message aurora-play",
+                "osc-menu_mbtn_left_command=script-message aurora-menu",
+                "osc-title_mbtn_left_command=script-message aurora-status-toggle",
+                "osc-title_mbtn_mid_command=script-message aurora-status-toggle",
+                "osc-title_mbtn_right_command=script-message aurora-menu",
+                "osc-chapter_prev_mbtn_right_command=script-message aurora-prev",
+                "osc-chapter_next_mbtn_right_command=script-message aurora-next",
+                "osc-audio_track_mbtn_right_command=script-message aurora-audio",
+                "osc-sub_track_mbtn_right_command=script-message aurora-sub",
+                "osc-volume_mbtn_right_command=script-message aurora-volume"
+            });
+        }
+        internal async Task Pointer(int x,int y,string command,string key)
+        {
+            var move = new object[] {"mouse",x,y};
+            var requests = command == null ? new[] {move} : new[] {move,new object[] {command,key}};
+            foreach (var reply in await Batch(requests).ConfigureAwait(false))
+                if (reply.Str("error")!="success") throw new IOException("鼠标输入失败 · "+reply.Str("error"));
+        }
         public async Task<object> Get(string key)
         {
             var result = await Read(key).ConfigureAwait(false);
@@ -334,7 +374,7 @@ namespace Aurora
             if(Reconstruction!=null){Reconstruction.Dispose();Reconstruction=null;}
             if (pipe != null) pipe.Dispose();
             if (process != null) process.Dispose();
-            try { if (File.Exists(Stats)) File.Delete(Stats); if (File.Exists(Stats+".next")) File.Delete(Stats+".next"); }
+            try { foreach (var file in new[]{Stats,Stats+".next",Stats+".bgra"}) if(File.Exists(file))File.Delete(file); }
             catch (IOException e) { Trace.TraceWarning(e.Message); }
         }
     }

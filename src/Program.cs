@@ -20,9 +20,9 @@ using Microsoft.Win32;
 [assembly:AssemblyTitle("Aurora Player")]
 [assembly:AssemblyProduct("Aurora Player")]
 [assembly:AssemblyDescription("极光放映室 · 本地与网络播放 · 自适应画质增强")]
-[assembly:AssemblyInformationalVersion("0.4.1")]
-[assembly:AssemblyVersion("0.4.1.0")]
-[assembly:AssemblyFileVersion("0.4.1.0")]
+[assembly:AssemblyInformationalVersion("0.4.2")]
+[assembly:AssemblyVersion("0.4.2.0")]
+[assembly:AssemblyFileVersion("0.4.2.0")]
 [assembly:AssemblyCopyright("Aurora Player contributors, GPL-3.0-or-later")]
 
 namespace Aurora
@@ -46,6 +46,8 @@ namespace Aurora
                 if (!owned)
                 {
                     if (incoming!=null) return CaptureInbox.Forward(incoming)?0:3;
+                    string local=CaptureInbox.PackFiles(args);
+                    if(local!=null && CaptureInbox.Forward(local))return 0;
                     MessageBox.Show("这个便携目录已有一个运行中的窗口，请在该窗口中打开影片或将视频拖入窗口。","Aurora Player");
                     return 0;
                 }
@@ -60,7 +62,7 @@ namespace Aurora
                         ui.Report("操作未完成 · " + Files.Brief(e.Exception));
                         e.Handled=true;
                     };
-                    using(var inbox=new CaptureInbox(text=>ui.Window.Dispatcher.BeginInvoke(new Action(()=>ui.EnqueueStream(text)))))
+                    using(var inbox=new CaptureInbox(text=>ui.Window.Dispatcher.BeginInvoke(new Action(()=>ui.ReceiveInput(text)))))
                     {
                         if(incoming!=null)ui.EnqueueStream(incoming);
                         incoming=null;
@@ -163,7 +165,7 @@ namespace Aurora
             {
                 string page=pageNames[i]; On(navNames[i],()=>Navigate(page));
             }
-            LinkMedia(); LinkSettings(); LinkControls(); LinkStreams();
+            LinkMedia(); LinkSettings(); LinkControls(); LinkStreams(); LinkViewport(); LinkDailyKeys();
             Window.PreviewKeyDown+=Keys;
             Window.Closing+=(s,e)=>Shutdown();
             Window.Loaded+=async (s,e)=>await Safe(Initialize);
@@ -175,6 +177,18 @@ namespace Aurora
             Navigate("Home");
         }
 
+        string[] queuedFiles;
+        public void ReceiveInput(string text)
+        {
+            if(closing)return;
+            if(text.StartsWith(CaptureInbox.LocalPrefix,StringComparison.Ordinal))
+            {
+                queuedFiles=CaptureInbox.UnpackFiles(text);
+                if(Window.WindowState==WindowState.Minimized)Window.WindowState=WindowState.Normal;
+                Window.Activate();
+            }
+            else EnqueueStream(text);
+        }
         public async Task Initialize()
         {
             monitor=Display.Current(hwnd,IntPtr.Zero);
@@ -192,9 +206,7 @@ namespace Aurora
             if (!String.IsNullOrEmpty(loadNote)) Report(loadNote);
             if (startup.Length>0)
             {
-                string[] paths=startup.Where(x=>!x.StartsWith("-") && Files.Video(x) && File.Exists(x)).Select(Path.GetFullPath).ToArray();
-                if (paths.Length>0) { Add(paths); await StartFilm(State.Find(paths[0])); }
-                else Report("请选择已有的本地视频文件");
+                await OpenPaths(startup);
             }
             else if (Profile==null) Report("首次使用请先获取官方内核，或选择本地 mpv.exe");
         }
@@ -217,6 +229,7 @@ namespace Aurora
         }
         void SwitchHost(int index)
         {
+            if(index!=slot) ReleasePointer();
             slot=index;
             for(int i=0;i<hosts.Length;i++)
                 hosts[i].Visibility=i==index && !setupShown ? Visibility.Visible : Visibility.Hidden;
@@ -231,6 +244,8 @@ namespace Aurora
                 Btn("OpenHere").Content=external?"显示视频窗口":"选择影片";
             }
             if (index<0 && fullscreen) Full(false);
+            else if(index>=0 && Player.ReturnToFull && !fullscreen)Full(true);
+            SyncViewport();
         }
         public void Navigate(string page)
         {
@@ -271,7 +286,7 @@ namespace Aurora
         void Shutdown()
         {
             if (closing) return;
-            closing=true; tick.Stop(); persist.Stop(); streams.Clear(); ClearStreamInput();
+            closing=true; tick.Stop(); persist.Stop(); click.Stop(); ReleasePointer(); streams.Clear(); ClearStreamInput();
             if (acquisition!=null) acquisition.Cancel();
             Player.Dispose(); Save();
         }
@@ -301,6 +316,10 @@ namespace Aurora
                     if(Profile==null) { ShowSetup(); return; }
                     await OpenStream(streams.Dequeue(),null,"",null,true);
                 }
+                if(queuedFiles!=null && Ready && !Checking && !installing && !Player.Busy && !setupShown && !openingStream && !localOpening)
+                {
+                    var local=queuedFiles;queuedFiles=null;await OpenPaths(local);
+                }
                 if (pendingFilm!=null && Ready && !Player.Busy && !Checking && !installing && !setupShown && Profile!=null)
                     await StartFilm(pendingFilm);
                 if (Page=="Home" && State.Rotate && now-lastWall>30 && !setupShown) ShiftWall(1);
@@ -320,6 +339,7 @@ namespace Aurora
                     if (Player.Running && Player.Last!=null)
                     {
                         Player.Remember();
+                        SyncViewport();
                         PaintStatus();
                         await UpdateStatusOverlay();
                         if (now-lastSave>7) Save();

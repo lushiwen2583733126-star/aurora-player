@@ -348,13 +348,14 @@
         </Grid.RowDefinitions>
         <DockPanel x:Name="PlayerBar" Margin="24,10,24,10">
           <Button x:Name="Panel" Content="画质与音轨" DockPanel.Dock="Right" Margin="12,0,0,0" ToolTip="画质、补帧、轨道及实时状态"/>
+          <Button x:Name="Playlist" Content="播放列表" DockPanel.Dock="Right" Margin="12,0,0,0" ToolTip="选集 F9 · 管理列表 Shift+F9"/>
           <ComboBox x:Name="Engine" Width="155" DockPanel.Dock="Right" ToolTip="切换播放内核    Alt + 6"/>
           <TextBlock x:Name="NowTitle" Text="正在播放" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
                      FontSize="17" FontWeight="SemiBold" Margin="1,0,12,0"/>
         </DockPanel>
         <Grid Grid.Row="1">
           <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-          <Grid x:Name="Viewport" Background="#020407" ClipToBounds="True">
+          <Grid x:Name="Viewport" Background="#020407" ClipToBounds="True" Focusable="True" FocusVisualStyle="{x:Null}">
             <StackPanel x:Name="PlayerEmpty" VerticalAlignment="Center" HorizontalAlignment="Center" Margin="20,0">
               <TextBlock Text="&#xE714;" FontFamily="Segoe MDL2 Assets" Foreground="{StaticResource Mint}" FontSize="31" HorizontalAlignment="Center"/>
               <TextBlock x:Name="WaitingTitle" Text="还没有播放影片" FontSize="23" FontWeight="SemiBold" TextAlignment="Center" Margin="0,14,0,0"/>
@@ -428,13 +429,14 @@
               <Button x:Name="Play" Style="{StaticResource Primary}" Width="44" Height="36" FontFamily="Segoe MDL2 Assets" FontSize="17" Padding="5" Content="&#xE768;" ToolTip="播放或暂停    Space"/>
               <Button x:Name="Back" Style="{StaticResource Icon}" Content="&#xE892;" Margin="9,0,2,0" ToolTip="后退 10 秒"/>
               <Button x:Name="Forward" Style="{StaticResource Icon}" Content="&#xE893;" ToolTip="前进 10 秒"/>
+              <Button x:Name="Previous" Style="{StaticResource Icon}" Content="&#xE100;" Margin="1,0,0,0" ToolTip="上一集    ["/>
               <Button x:Name="Next" Style="{StaticResource Icon}" Content="&#xE101;" Margin="1,0,7,0" ToolTip="下一集"/>
               <Button x:Name="Mute" Style="{StaticResource Icon}" Content="&#xE767;" ToolTip="静音    M"/>
-              <Slider x:Name="Volume" Minimum="0" Maximum="100" Value="60" Width="86" Margin="5,0,0,0"/>
+              <Slider x:Name="Volume" Minimum="0" Maximum="100" Value="60" Width="74" Margin="5,0,0,0"/>
               <TextBlock x:Name="VolText" Text="60" Width="29" Margin="8,0,0,0" Style="{StaticResource Small}"/>
             </StackPanel>
             <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
-              <ComboBox x:Name="Speed" Width="86" Margin="0,0,10,0" ToolTip="播放速度"/>
+              <ComboBox x:Name="Speed" Width="91" Margin="0,0,10,0" ToolTip="播放速度"/>
               <ComboBox x:Name="Preset" Width="132" Margin="0,0,9,0" ToolTip="画质场景"/>
               <Button x:Name="QuickMotion" Content="补帧  关" Padding="11,5" Margin="0,0,11,0"/>
               <Button x:Name="Full" Style="{StaticResource Icon}" Content="&#xE740;" ToolTip="全屏    F 或双击画面；Tab 查看实时状态"/>
@@ -493,6 +495,7 @@
                 <Button x:Name="Bind" Content="指定本地 mpv.exe" Margin="0,0,9,5"/>
                 <Button x:Name="AddMotion" Content="获取 AI 补帧" Margin="0,0,9,5"/>
                 <Button x:Name="Import" Content="导入本机扩展" Margin="0,0,9,5"/>
+                <Button x:Name="ImportShaders" Content="导入本机着色器" Margin="0,0,9,5"/>
                 <Button x:Name="SwitchCore" Content="使用官方内核" Margin="0,0,9,5"/>
               </WrapPanel>
               <TextBlock x:Name="LocalHint" Style="{StaticResource Small}" Margin="0,8,0,0"/>
@@ -516,7 +519,7 @@
               <Button x:Name="Guide" Content="使用说明" DockPanel.Dock="Right"/>
               <Button x:Name="License" Content="开源许可" Margin="0,0,10,0" DockPanel.Dock="Right"/>
               <StackPanel>
-                <TextBlock Text="Aurora Player   0.4.1" FontSize="16" FontWeight="SemiBold"/>
+                <TextBlock Text="Aurora Player   0.4.2" FontSize="16" FontWeight="SemiBold"/>
                 <TextBlock Text="片库、播放偏好与缓存均保存在程序旁的 data 目录。" Style="{StaticResource Small}" Margin="0,6,0,0"/>
               </StackPanel>
             </DockPanel>

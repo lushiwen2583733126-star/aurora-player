@@ -18,13 +18,17 @@ namespace Aurora
             "current-vo","current-gpu-context","hwdec-current","video-dec-params","video-out-params",
             "video-target-params/gamma","osd-dimensions","video-format","video-frame-info/interlaced",
             "user-data/aurora-key","user-data/aurora-render","user-data/aurora-content","vf","glsl-shaders","avsync","track-list",
-            "aid","sid","audio-delay","sub-delay","seekable","path","vo-configured","fullscreen"
+            "aid","sid","audio-delay","sub-delay","seekable","path","vo-configured","fullscreen","loop-file","sub-visibility",
+            "user-data/mpv/console/open","user-data/aurora-hold","video-rotate","video-zoom","keepaspect",
+            "sub-scale","sub-pos","secondary-sid","secondary-sub-delay","secondary-sub-visibility",
+            "video-pan-x","video-pan-y","deband","audio-pitch-correction","contrast","brightness","gamma","saturation","hue"
         };
         public Map Raw, Metrics, Action, Output, OSD;
         public Source Input;
         public double Pos, Duration, Rate, Speed, Hz, ObservedAt, GpuMs;
         public int Drops, DecDrops, Frames, Epoch, Seeks, Generated, Seen, AreaW, AreaH;
         public bool Paused, Waiting, End, HdrTarget, NeuralVerified;
+        public int FrameW, FrameH;
         public string Context, Hwdec;
         public Map Filter(string label)
         {
@@ -44,7 +48,10 @@ namespace Aurora
             // Never feed filtered output size or color back into the source calculation.
             return new Source {
                 Width = src.Int("w"), Height = src.Int("h"), CropWidth = src.Int("crop-w"), CropHeight = src.Int("crop-h"),
-                Par = src.Num("par") > 0 ? src.Num("par") : 1, Rotation = src.Int("rotate"),
+                Par = src.Num("par") > 0 ? src.Num("par") : 1,
+                // The output already includes metadata + manual rotation. Never
+                // use its (possibly VSR-enlarged) width or height as the input.
+                Rotation = data.Obj("video-out-params").Int("rotate",(src.Int("rotate")+data.Int("video-rotate"))%360),
                 Ready = src.Int("w") > 0 && src.Int("h") > 0 && src.Str("gamma").Length > 0,
                 Hdr = IsHdr(src) || data.Str("video-format").IndexOf("Dolby Vision",StringComparison.OrdinalIgnoreCase) >= 0,
                 ColorUncertain = src.Str("gamma") == "auto" && (src.Str("primaries").Contains("2020") || src.Str("colormatrix").Contains("2020")),
@@ -57,8 +64,10 @@ namespace Aurora
         {
             Raw=d; Input=Decode(d); Metrics=d.Obj("user-data/aurora-render"); Action=d.Obj("user-data/aurora-key");
             Output=d.Obj("video-out-params"); OSD=d.Obj("osd-dimensions");
-            AreaW=Math.Max(0,OSD.Int("w")-OSD.Int("ml")-OSD.Int("mr"));
-            AreaH=Math.Max(0,OSD.Int("h")-OSD.Int("mt")-OSD.Int("mb"));
+            FrameW=Math.Max(0,OSD.Int("w")-OSD.Int("ml")-OSD.Int("mr"));
+            FrameH=Math.Max(0,OSD.Int("h")-OSD.Int("mt")-OSD.Int("mb"));
+            AreaW=Visible(OSD.Int("w"),OSD.Int("ml"),OSD.Int("mr"));
+            AreaH=Visible(OSD.Int("h"),OSD.Int("mt"),OSD.Int("mb"));
             Context=d.Str("current-gpu-context",d.Str("current-vo","—")); Hwdec=d.Str("hwdec-current","no");
             Pos=d.Num("time-pos",-1); Duration=d.Num("duration"); Speed=d.Num("speed",1);
             Paused=d.Yes("pause"); Waiting=d.Yes("seeking") || d.Yes("paused-for-cache") || !d.Yes("vo-configured");
@@ -81,6 +90,10 @@ namespace Aurora
                 catch (IOException) { /* a worker can be updating the two counters; resample on the next tick */ }
             }
         }
+        internal static int Visible(int size,int first,int last)
+        {
+            return Math.Max(0,size-Math.Max(0,first)-Math.Max(0,last));
+        }
         public static async Task<PlaybackSample> Read(Mpv m)
         {
             var result=new PlaybackSample(await m.Read(Keys),m.Stats);
@@ -90,10 +103,15 @@ namespace Aurora
         public void Fit(Surface d)
         {
             if (OSD.Int("w") > 0 && OSD.Int("h") > 0) { d.ViewW=OSD.Int("w"); d.ViewH=OSD.Int("h"); }
+            if(FrameW>0 && FrameH>0)
+            {
+                d.PictureW=FrameW;d.PictureH=FrameH;
+            }
             if (d.Hz <= 0 && Hz > 0) d.Hz=Hz;
         }
         public string Size { get { return Output.Int("w") + " × " + Output.Int("h"); } }
-        public string RenderSize { get { return AreaW > 0 ? AreaW + " × " + AreaH : "待测"; } }
+        public string RenderSize { get { return AreaW > 0 ? AreaW + " × " + AreaH +
+            (FrameW>AreaW || FrameH>AreaH?"（裁前 "+FrameW+" × "+FrameH+"）":"") : "待测"; } }
         public string ExtraPasses
         {
             get { return (Metrics.Yes("cfl") ? " + CfL" : "") + (Metrics.Yes("ssim") ? " + SSim" : "")
@@ -116,6 +134,7 @@ namespace Aurora
                         (!p.Hdr || (pars.Yes("nvidia-true-hdr") && IsHdr(Output))) &&
                         Filter("AuroraVfg") == null;
                 case Route.Neural: return NeuralVerified && vf==null && Filter("AuroraVfg")==null;
+                case Route.LocalShader:return vf==null && Metrics.Int("local_shader")==p.ManualShader && p.ManualShader!=0;
                 case Route.Clean: return vf == null && Metrics.Str("art") == "clean";
                 case Route.Art: return vf == null && Metrics.Str("art") == (p.RestoreLines ? "classic" : "art");
                 case Route.Light: return vf == null && Metrics.Str("art") == "light";
@@ -138,6 +157,7 @@ namespace Aurora
         {
             if(p==null)return "检测中";
             if(!Verified(p))return "未核验 · "+p.Name;
+            if(p.Route==Route.LocalShader && p.ManualShader==1)return p.Name+" · 仅锐化，无超分";
             if(p.Shader)return p.Name+" · 2× 中间层 "+(Input.W*2)+" × "+(Input.H*2);
             if(p.Route==Route.Rtx)return p.Name+" · 实测滤镜 "+Size;
             if(p.Route==Route.Motion)return p.Name+" · "+Generated+" 生成帧，无空间超分";
@@ -150,7 +170,7 @@ namespace Aurora
         internal string StatusOverlay(Plan p, double renderFps, Surface screen)
         {
             string source = Input.Width+" × "+Input.Height+" / "+Input.Fps.ToString("0.##")+" fps"+(Input.Hdr?" HDR":"");
-            double zoom = Input.DisplayW>0 && Input.DisplayH>0 ? Math.Min((double)AreaW/Input.DisplayW,(double)AreaH/Input.DisplayH) : 0;
+            double zoom = Input.DisplayW>0 && Input.DisplayH>0 ? Math.Min((double)FrameW/Input.DisplayW,(double)FrameH/Input.DisplayH) : 0;
             string render = Paused ? "暂停" : renderFps>0 ? renderFps.ToString("0.0")+" fps" : "采样中";
             var tracks = Raw.Seq("track-list").OfType<Map>().ToArray();
             string audio = tracks.Any(t=>t.Str("type")=="audio" && t.Yes("selected")) ? "已选中" :
@@ -172,6 +192,7 @@ namespace Aurora
             if (!Verified(p)) return "待核验 · " + p.Name;
             if (p.Route == Route.Rtx)
                 return p.Name + "  " + Size + "  (" + (Output.Num("w") / Input.Width).ToString("0.###") + "×)" + ExtraPasses;
+            if(p.Route==Route.LocalShader && p.ManualShader==1)return p.Name+"  仅锐化";
             if (p.Shader) return p.Name + "  2× 中间层" + ExtraPasses;
             if (p.Route == Route.Motion) return p.Name + (PrivateImport.CommunityBridge ? "  非重复中间帧 " : "  已生成 ") + Generated + " / " + Seen;
             return p.Name;
@@ -197,6 +218,8 @@ namespace Aurora
         }
         public static string[] Shaders(Plan p)
         {
+            if(p.Route==Route.LocalShader)return new[]{OptionalShaders.FileName(p.ManualShader)};
+            if(p.Route==Route.Art && p.ManualShader==7)return new[]{Path.Combine(Files.Shaders,"ArtCNN_C4F32.glsl")};
             string name = p.Route == Route.Art ? (p.RestoreLines?"ArtCNN_C4F32_DS":"ArtCNN_C4F32") : p.Route == Route.Classic ? "ArtCNN_C4F32_DS" :
                 p.Route == Route.Light ? "ArtCNN_C4F16" : p.Route == Route.Clean ? "ArtCNN_C4F32_DN" : p.Route == Route.Film ? "FSRCNNX_x2_16-0-4-1" : "";
             var files = name != "" ? (p.Ssim ? new[] {name,"CfL_Prediction","SSimDownscaler"} : new[] {name,"CfL_Prediction"}) :

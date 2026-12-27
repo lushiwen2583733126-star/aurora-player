@@ -40,7 +40,7 @@ namespace Aurora
         Film Highlighted { get { var row=List.SelectedItem as MovieRow; return row==null?null:row.Film; } }
         Film featured;
         bool scanning;
-        const string Videos="视频文件|*.mp4;*.mkv;*.m4v;*.webm;*.mov;*.avi;*.ts;*.m2ts;*.mts;*.wmv;*.mpeg;*.mpg;*.flv;*.vob;*.rmvb;*.asf;*.3gp;*.mxf;*.divx;*.f4v;*.ogv;*.y4m|所有文件|*.*";
+        const string Videos="视频文件|*.mp4;*.mkv;*.m4v;*.webm;*.mov;*.avi;*.ts;*.m2ts;*.mts;*.wmv;*.mpeg;*.mpg;*.flv;*.vob;*.rmvb;*.asf;*.3gp;*.mxf;*.divx;*.f4v;*.ogv;*.y4m;*.m2v;*.mpe;*.m2t;*.ogm;*.3g2;*.h264;*.h265;*.hevc;*.rm;*.m1v;*.av1;*.ivf;*.ogx;*.m3u;*.m3u8|本地播放列表|*.m3u;*.m3u8|所有文件|*.*";
         static string FolderDialog(string text)
         {
             using (var dialog=new Forms.FolderBrowserDialog { Description=text, ShowNewFolderButton=false })
@@ -124,10 +124,10 @@ namespace Aurora
                 string[] paths=(string[])e.Data.GetData(DataFormats.FileDrop);
                 await Safe(async ()=>{
                     var folders=paths.Where(Directory.Exists).ToArray();
-                    var files=paths.Where(x=>File.Exists(x)&&Files.Video(x)).ToArray();
+                    var files=paths.Where(File.Exists).ToArray();
                     if (folders.Length>0) await Scan(folders);
-                    if (files.Length>0) { Add(files); await StartFilm(State.Find(files[0])); }
-                    else if(folders.Length==0) Report("请拖入本地视频或文件夹");
+                    if (files.Length>0)await OpenPaths(files);
+                    else if(folders.Length==0)Report("请拖入本地视频、播放列表、字幕、音轨或文件夹");
                 });
                 e.Handled=true;
             };
@@ -155,10 +155,8 @@ namespace Aurora
         }
         async Task OpenMedia()
         {
-            var selected=Pick("选择本地影片",Videos,true).Where(Files.Video).ToArray();
-            if (selected.Length==0) return;
-            Add(selected);
-            await StartFilm(State.Find(selected[0]));
+            var selected=Pick("选择本地影片或播放列表",Videos,true);
+            if(selected.Length>0)await OpenPaths(selected);
         }
         async Task ImportFolder()
         {
@@ -189,7 +187,7 @@ namespace Aurora
                         catch (UnauthorizedAccessException) { skipped++; }
                         catch (IOException) { skipped++; }
                     }
-                    paths.Sort(StringComparer.CurrentCultureIgnoreCase);
+                    paths.Sort(Files.NaturalOrder);
                     return paths;
                 });
                 if (closing) return;
