@@ -1,0 +1,350 @@
+{
+  "host": "RTX 5060, 3840x2160 / 160 Hz, 200% scaling, SDR",
+  "fixture": "Local generated or previously authorized test media, including clips repeated into long files. Timing samples are not an entire feature film or physical-display capture.",
+  "official_portable_exe_sha256": "bb8793a7b79ea086da83fb1235b60633daa36c5a1286f513be0216308a64daf0",
+  "metric_notes": "fps = fresh GPU pass sample estimate (null = timing epoch changed); drops = actual mpv VO counter delta, avmax = maximum absolute internal AV sync seconds. Samples span transitions unless marked; the second-episode interval that overlaps pause/seek is excluded.",
+  "previous_checkpoint": [
+    {
+      "wall_seconds_since_start": 45.15,
+      "video_seconds": 37.167,
+      "display": 3840,
+      "vo_dropped": 17,
+      "decoder_dropped": 0,
+      "shader_files": [
+        "ArtCNN_C4F32_DS.glsl",
+        "CfL_Prediction.glsl"
+      ],
+      "gpu_ms": 10.32576
+    },
+    {
+      "wall_seconds_since_start": 66.78,
+      "video_seconds": 58.767,
+      "display": 3840,
+      "vo_dropped": 54,
+      "decoder_dropped": 0,
+      "shader_files": [
+        "ArtCNN_C4F16.glsl",
+        "CfL_Prediction.glsl"
+      ],
+      "gpu_ms": 3.765952
+    },
+    {
+      "wall_seconds_since_start": 81.75,
+      "video_seconds": 73.733,
+      "display": 3840,
+      "vo_dropped": 119,
+      "decoder_dropped": 0,
+      "shader_files": [],
+      "gpu_ms": 1.491392
+    },
+    {
+      "wall_seconds_since_start": 284.25,
+      "video_seconds": 276.233,
+      "display": 3840,
+      "vo_dropped": 882,
+      "decoder_dropped": 0,
+      "shader_files": [],
+      "gpu_ms": 1.496192
+    }
+  ],
+  "release_candidate": [
+    {
+      "label": "FINAL-stock-4k30-0",
+      "dt": 8.526,
+      "from": 0.367,
+      "to": 9.133,
+      "avmax": 1.5e-05,
+      "drops": 18,
+      "decode": 0,
+      "art": "classic",
+      "cfl": true,
+      "fps": null,
+      "gpu_ms": 8.587,
+      "context": "winvk",
+      "osd": [
+        3840,
+        2160
+      ],
+      "framedrop": "vo",
+      "vf_rate": 30.0
+    },
+    {
+      "label": "FINAL-stock-4k30-1",
+      "dt": 8.513,
+      "from": 9.133,
+      "to": 17.633,
+      "avmax": 2.4e-05,
+      "drops": 0,
+      "decode": 0,
+      "art": "classic",
+      "cfl": true,
+      "fps": 30.07,
+      "gpu_ms": 8.184,
+      "context": "winvk",
+      "osd": [
+        3840,
+        2160
+      ],
+      "framedrop": "vo",
+      "vf_rate": 30.0
+    },
+    {
+      "label": "FINAL-stock-4k30-2",
+      "dt": 8.517,
+      "from": 17.633,
+      "to": 26.167,
+      "avmax": 3.7e-05,
+      "drops": 0,
+      "decode": 0,
+      "art": "classic",
+      "cfl": true,
+      "fps": 30.18,
+      "gpu_ms": 8.784,
+      "context": "winvk",
+      "osd": [
+        3840,
+        2160
+      ],
+      "framedrop": "vo",
+      "vf_rate": 30.0
+    },
+    {
+      "label": "FINAL-stock-4k30-3",
+      "dt": 8.53,
+      "from": 26.167,
+      "to": 34.633,
+      "avmax": 0.000154,
+      "drops": 24,
+      "decode": 0,
+      "art": "light",
+      "cfl": true,
+      "fps": null,
+      "gpu_ms": 8.171,
+      "context": "winvk",
+      "osd": [
+        3840,
+        2160
+      ],
+      "framedrop": "vo",
+      "vf_rate": 30.0
+    },
+    {
+      "label": "FINAL-stock-4k30-4",
+      "dt": 8.519,
+      "from": 34.633,
+      "to": 43.167,
+      "avmax": 1.1e-05,
+      "drops": 30,
+      "decode": 0,
+      "art": "light",
+      "cfl": true,
+      "fps": 26.65,
+      "gpu_ms": 3.781,
+      "context": "winvk",
+      "osd": [
+        3840,
+        2160
+      ],
+      "framedrop": "vo",
+      "vf_rate": 30.0
+    },
+    {
+      "label": "FINAL-stock-4k30-5",
+      "dt": 8.513,
+      "from": 43.167,
+      "to": 51.7,
+      "avmax": 0.000171,
+      "drops": 29,
+      "decode": 0,
+      "art": "classic",
+      "cfl": true,
+      "fps": null,
+      "gpu_ms": 3.783,
+      "context": "winvk",
+      "osd": [
+        3840,
+        2160
+      ],
+      "framedrop": "vo",
+      "vf_rate": 30.0
+    },
+    {
+      "label": "FINAL-stock-4k30-6",
+      "dt": 8.509,
+      "from": 51.7,
+      "to": 60.2,
+      "avmax": 2.8e-05,
+      "drops": 23,
+      "decode": 0,
+      "art": "classic",
+      "cfl": true,
+      "fps": 25.85,
+      "gpu_ms": 8.447,
+      "context": "winvk",
+      "osd": [
+        3840,
+        2160
+      ],
+      "framedrop": "vo",
+      "vf_rate": 30.0
+    },
+    {
+      "label": "FINAL-stock-4k30-7",
+      "dt": 8.51,
+      "from": 60.2,
+      "to": 68.733,
+      "avmax": 1.5e-05,
+      "drops": 26,
+      "decode": 0,
+      "art": "classic",
+      "cfl": true,
+      "fps": 27.38,
+      "gpu_ms": 8.874,
+      "context": "winvk",
+      "osd": [
+        3840,
+        2160
+      ],
+      "framedrop": "vo",
+      "vf_rate": 30.0
+    },
+    {
+      "label": "FINAL-stock-4k30-8",
+      "dt": 8.515,
+      "from": 68.733,
+      "to": 77.233,
+      "avmax": 1.9e-05,
+      "drops": 22,
+      "decode": 0,
+      "art": "classic",
+      "cfl": true,
+      "fps": 27.36,
+      "gpu_ms": 8.186,
+      "context": "winvk",
+      "osd": [
+        3840,
+        2160
+      ],
+      "framedrop": "vo",
+      "vf_rate": 30.0
+    },
+    {
+      "label": "FINAL-second-1080p60-0",
+      "dt": 8.51,
+      "from": 0.633,
+      "to": 9.15,
+      "avmax": 6e-06,
+      "drops": 29,
+      "decode": 0,
+      "art": "light",
+      "cfl": true,
+      "fps": null,
+      "gpu_ms": 19.221,
+      "context": "winvk",
+      "osd": [
+        3840,
+        2160
+      ],
+      "framedrop": "vo",
+      "vf_rate": 60.000002
+    },
+    {
+      "label": "FINAL-second-1080p60-1",
+      "dt": 8.514,
+      "from": 9.15,
+      "to": 17.667,
+      "avmax": 2.9e-05,
+      "drops": 0,
+      "decode": 0,
+      "art": "light",
+      "cfl": true,
+      "fps": 60.37,
+      "gpu_ms": 5.338,
+      "context": "winvk",
+      "osd": [
+        3840,
+        2160
+      ],
+      "framedrop": "vo",
+      "vf_rate": 60.000002
+    },
+    {
+      "label": "FINAL-third-film",
+      "dt": 6.812,
+      "from": 3.333,
+      "to": 10.125,
+      "avmax": 3.4e-05,
+      "drops": 0,
+      "decode": 0,
+      "art": null,
+      "cfl": null,
+      "fps": 23.78,
+      "gpu_ms": 1.443,
+      "context": "d3d11",
+      "osd": [
+        3840,
+        2160
+      ],
+      "framedrop": "vo",
+      "vf_rate": 24.0
+    }
+  ],
+  "input_and_handoff": [
+    {
+      "event": "Tab-on",
+      "visible": true
+    },
+    {
+      "event": "Tab-off",
+      "visible": false
+    },
+    {
+      "event": "binding-Ctrl+4",
+      "chain": [
+        "FSRCNNX_x2_16-0-4-1.glsl"
+      ],
+      "fs": true,
+      "cfl": false
+    },
+    {
+      "event": "binding-Ctrl+0",
+      "chain": [
+        "FSRCNNX_x2_16-0-4-1.glsl",
+        "CfL_Prediction.glsl"
+      ],
+      "fs": true,
+      "cfl": true
+    },
+    {
+      "event": "natural-next",
+      "pos": 0.633,
+      "full": true
+    },
+    {
+      "event": "directed-mpv-OSC",
+      "before": 18.283,
+      "after": 3992.483,
+      "hover": 1130.16833,
+      "paused": true,
+      "preview": true,
+      "hoverAfterLeave": null,
+      "previewAfterLeave": null
+    },
+    {
+      "event": "next-film",
+      "full": true,
+      "size": 3840,
+      "h": 2160,
+      "context": "d3d11",
+      "audio": 48000,
+      "vf": [
+        "d3d11vpp"
+      ]
+    }
+  ],
+  "physical_input_note": "Original checkpoint had full-screen pointer/drag tests. Final executable: targeted mpv OSC pointer and drag on a real playing window; no system pointer injection because another user window was active.",
+  "limitations": [
+    "Intermittent presentation loss can remain with GPU headroom. Not fixed by ignoring counters or turning off frame dropping.",
+    "No fresh real-login browser-to-player trial, HDR screen, multi-GPU, or multi-monitor verification."
+  ]
+}

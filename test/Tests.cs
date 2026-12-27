@@ -79,6 +79,8 @@ namespace Aurora
             checks+=RelayRecoveryTests.Run();
             checks+=ReleaseChecks.Run();
             checks+=MotionProtectionTests.Run();
+            checks+=PresentationTrialTests.Run();
+            checks+=DailyParityTests.Run();
             Console.WriteLine("PASS "+checks+" checks");
         }
     }

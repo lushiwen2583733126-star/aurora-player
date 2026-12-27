@@ -139,7 +139,8 @@ namespace Aurora
                 case Route.Art: return vf == null && Metrics.Str("art") == (p.RestoreLines ? "classic" : "art");
                 case Route.Light: return vf == null && Metrics.Str("art") == "light";
                 case Route.Classic: return vf == null && Metrics.Str("art") == "classic";
-                case Route.Film: return vf == null && Metrics.Yes("film");
+                case Route.Film: return vf == null && Metrics.Yes("film") && (p.ManualShader!=4 ||
+                    (Raw.Seq("glsl-shaders").Count()==1 && !Metrics.Yes("cfl") && !Metrics.Yes("ssim")));
                 case Route.Detail: return vf == null && Metrics.Yes("detail");
                 case Route.Motion: return vf == null && Filter("AuroraVfg").Str("name") == "vapoursynth" &&
                         Context == "winvk" && Generated > 0 && Math.Abs(Rate - Input.Fps*p.Multiplier) < Math.Max(1,Rate*.05);
@@ -220,6 +221,7 @@ namespace Aurora
         {
             if(p.Route==Route.LocalShader)return new[]{OptionalShaders.FileName(p.ManualShader)};
             if(p.Route==Route.Art && p.ManualShader==7)return new[]{Path.Combine(Files.Shaders,"ArtCNN_C4F32.glsl")};
+            if(p.Route==Route.Film && p.ManualShader==4)return new[]{Path.Combine(Files.Shaders,"FSRCNNX_x2_16-0-4-1.glsl")};
             string name = p.Route == Route.Art ? (p.RestoreLines?"ArtCNN_C4F32_DS":"ArtCNN_C4F32") : p.Route == Route.Classic ? "ArtCNN_C4F32_DS" :
                 p.Route == Route.Light ? "ArtCNN_C4F16" : p.Route == Route.Clean ? "ArtCNN_C4F32_DN" : p.Route == Route.Film ? "FSRCNNX_x2_16-0-4-1" : "";
             var files = name != "" ? (p.Ssim ? new[] {name,"CfL_Prediction","SSimDownscaler"} : new[] {name,"CfL_Prediction"}) :
@@ -294,7 +296,8 @@ namespace Aurora
     sealed class Health
     {
         public double Time, Position, Speed, Expected, OutputFps, GpuMs;
-        public int Drops, Generates, Seeks;
+        public int Drops, DecoderDrops, Generates, Seeks;
+        public double? AvSync;
         public bool Interrupted, Focused, Interpolating;
     }
     enum Fault { None, Overload, Stalled }
@@ -302,11 +305,13 @@ namespace Aurora
     {
         Health start;
         double warmUntil, lastGood;
-        int bad,good;
+        int bad,good,presentationWindows;
+        public bool PresentationLimited { get { return presentationWindows>=2; } }
+        public double DropRate { get; private set; }
         public bool Stable { get { return good>=15; } }
         public int DropDelta;
         public double Progress;
-        public void Reset(double now) { start=null; warmUntil=now+2.5; bad=good=0; lastGood=now; DropDelta=0; Progress=0; }
+        public void Reset(double now) { start=null; warmUntil=now+2.5; bad=good=presentationWindows=0; DropRate=0; lastGood=now; DropDelta=0; Progress=0; }
         public Fault Sample(Health current)
         {
             if (current.Interrupted || !current.Focused || current.Position < 0 || current.Speed <= 0)
@@ -328,6 +333,14 @@ namespace Aurora
             Progress=advanced/(elapsed*current.Speed);
             bool losing=DropDelta >= Math.Max(4,elapsed*current.Expected*.05);
             bool slow=Progress < .85;
+            DropRate=DropDelta/elapsed;
+            // Real presentation loss can persist with the shader disabled. A timely
+            // GPU pass is only a clue: confirm using a bounded playback comparison.
+            bool presentationOnly=losing && !current.Interpolating && current.Expected>0 &&
+                current.GpuMs>0 && current.GpuMs*current.Expected<650 &&
+                current.DecoderDrops==start.DecoderDrops && current.AvSync.HasValue &&
+                Math.Abs(current.AvSync.Value)<.045 && Progress>=.96 && Progress<=1.045;
+            presentationWindows=presentationOnly ? presentationWindows+1 : 0;
             bool materialDrop=DropDelta>=Math.Max(4,elapsed*current.Expected*.035);
             bool sparse=current.OutputFps > 0 && current.Expected > 0 && current.OutputFps < current.Expected*.77 &&
                         (Progress < .94 || materialDrop);

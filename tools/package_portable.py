@@ -13,7 +13,7 @@ PORTABLE_FILES = (
     "assets/shaders/ArtCNN_C4F32_DN.glsl", "assets/shaders/ArtCNN_C4F32_DS.glsl",
     "assets/shaders/CfL_Prediction.glsl", "assets/shaders/Detail.glsl",
     "assets/shaders/FSRCNNX_x2_16-0-4-1.glsl", "assets/shaders/SSimDownscaler.glsl",
-    "docs/NETWORK.md", "licenses/COPYING.GPLv3", "licenses/COPYING.LGPLv3",
+    "docs/NETWORK.md", "docs/DailyControls.md", "docs/validation-0.4.2.json", "licenses/COPYING.GPLv3", "licenses/COPYING.LGPLv3",
     "licenses/art-LICENSE", "licenses/cfl-LICENSE", "licenses/mpv-Copyright",
     "tools/cat/bridge.py", "tools/cat/protocol_launcher.py",
 )

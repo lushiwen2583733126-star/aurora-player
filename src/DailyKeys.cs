@@ -48,9 +48,9 @@ namespace Aurora
             }
             return null;
         }
-        static bool RepeatKey(string key)
+        internal static bool RepeatKey(string key)
         {
-            return key.Length==1 && !Char.IsLetter(key[0]) ||
+            return key.Length==1 && ("0123456789-=".IndexOf(key[0])>=0) ||
                 key.EndsWith("+UP",StringComparison.Ordinal) || key.EndsWith("+DOWN",StringComparison.Ordinal) ||
                 key=="Shift+F1" || key=="Shift+F2";
         }

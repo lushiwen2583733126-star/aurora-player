@@ -27,7 +27,8 @@ namespace Aurora
         public Preferences Copy() { return (Preferences)MemberwiseClone(); }
         public void Normalize()
         {
-            if((ManualShader!=7 && !OptionalShaders.Optional(ManualShader)) || Scene!=Scene.Anime)ManualShader=0;
+            if(!((ManualShader==4 && Scene==Scene.Film) || (Scene==Scene.Anime &&
+                (ManualShader==7 || OptionalShaders.Optional(ManualShader)))))ManualShader=0;
             if(NeuralMode<0 || NeuralMode>2)NeuralMode=0;
             if (!Enum.IsDefined(typeof(Scene), Scene)) Scene = Scene.Auto;
             if (!Enum.IsDefined(typeof(Aim), Aim)) Aim = Aim.Window;
@@ -94,6 +95,7 @@ namespace Aurora
         public bool Light, NoBoost, NoVsr;
         bool retryUsed;
         Limits before;
+        internal Limits TrialCopy() { return (Limits)MemberwiseClone(); }
         public bool CanRecover { get { return before!=null && !retryUsed; } }
         public void Recover()
         {
@@ -175,7 +177,7 @@ namespace Aurora
                     case Route.Light: return "ArtCNN C4F16";
                     case Route.Classic: return "ArtCNN C4F32 DS";
                     case Route.Clean: return "ArtCNN C4F32 DN";
-                    case Route.Film: return "FSRCNNX 16";
+                    case Route.Film: return ManualShader==4?"FSRCNNX 16 · 单模型":"FSRCNNX 16";
                     case Route.Detail: return "边缘细节";
                     case Route.Rtx: return (Scale > 1 ? "RTX VSR" : "") + (Hdr ? (Scale > 1 ? " + RTX HDR" : "RTX HDR") : "");
                     case Route.Motion: return "VFG " + Multiplier + "×";
@@ -318,7 +320,7 @@ namespace Aurora
                 Math.Min(d.PictureH>0?d.PictureH:d.ViewH,d.Height),s);
             double par=s.Par>0 && s.Par<32 ? s.Par : 1;
             double ratio=Math.Min(view,n)*Math.Min(1,par);
-            int manual=scene==Scene.Anime?o.ManualShader:0;
+            int manual=scene==Scene.Film && o.ManualShader==4?4:scene==Scene.Anime?o.ManualShader:0;
             double threshold=manual==1?1.0:manual==2 || manual==5 || manual==6?1.2:anime ? 1.3 : 1.2;
             double rate=s.EffectiveFps>0 ? s.EffectiveFps : 60;
             double work=s.Pixels*rate;
@@ -336,6 +338,7 @@ namespace Aurora
                 return end(Route.LocalShader,"手选单一着色器");
             }
             if(manual==7 && !l.Light){p.ManualShader=7;return end(Route.Art,"手选 ArtCNN 单模型");}
+            if(manual==4){p.ManualShader=4;return end(Route.Film,"手选 FSRCNNX 单模型");}
             // SSim only contributes on a real downscale from the 2x intermediate.
             p.Ssim=view<1.999 && work<=74e6 && !l.Light;
             if (!anime) return end(Route.Film,automatic ? "通用 2× 模型" : "");

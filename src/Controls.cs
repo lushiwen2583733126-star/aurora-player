@@ -458,6 +458,10 @@ namespace Aurora
                 case "add-audio":await ExternalTrack(false);break;
                 case "add-sub":await ExternalTrack(true);break;
                 case "hdr":EditOptions.TrueHdr=!CurrentOptions.TrueHdr;Changed(false);break;
+                case "manual-film":
+                    if(Player.Engine==Engine.Neural){await Feedback("请先关闭独立神经增强");break;}
+                    EditOptions.Scene=Scene.Film; EditOptions.ManualShader=4;
+                    EditOptions.Motion=0; EditOptions.NeuralMode=0; Changed(false);break;
                 case "anime-no-deband":case "vsr-no-deband":case "vsr-deband":case "original":case "manual-art":
                     EditOptions.Scene=action=="original"?Scene.Original:action.StartsWith("vsr")?Scene.Vsr:Scene.Anime;
                     EditOptions.ManualShader=action=="manual-art"?7:0;

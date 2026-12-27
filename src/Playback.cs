@@ -132,6 +132,7 @@ namespace Aurora
         readonly Stopwatch clock = Stopwatch.StartNew();
         readonly Guard guard = new Guard();
         readonly RateMeter meter = new RateMeter();
+        PresentationTrial pacing=new PresentationTrial();
         ContentProbe content = new ContentProbe();
         Limits limits=new Limits();
         double changed, appliedAt, lastRequest, runningSince, checkAfter;
@@ -217,7 +218,7 @@ namespace Aurora
             guard.Reset(lastRequest);
             runningSince=0;
             meter.Reset();
-            if (reset) { limits=new Limits(); apiFailed=false; failures=0; }
+            if (reset) { pacing=new PresentationTrial(); limits=new Limits(); apiFailed=false; failures=0; }
         }
         public void Remember()
         {
@@ -581,7 +582,7 @@ namespace Aurora
                     return;
                 }
                 Applied=plan;
-                if (!plan.Enhanced && !limits.CanRecover && plan.Route!=Route.Neural) return;
+                if (!plan.Enhanced && !limits.CanRecover && !pacing.Comparing && plan.Route!=Route.Neural) return;
                 double active=runningSince==0 ? 0 : now-runningSince;
                 bool missingMotion=plan.Route==Route.Motion && s.Filter("AuroraVfg")==null;
                 if (plan.Enhanced && foreground && !s.Interrupted &&
@@ -597,8 +598,30 @@ namespace Aurora
                     return;
                 }
                 var fault=guard.Sample(new Health { Time=now, Position=s.Pos, Speed=s.Speed, Expected=s.Input.EffectiveFps*plan.Multiplier,
-                    OutputFps=meter.Fps, GpuMs=s.GpuMs, Drops=s.TotalDrops, Generates=s.Generated, Seeks=s.Seeks,
+                    OutputFps=meter.Fps, GpuMs=s.GpuMs, Drops=s.TotalDrops, DecoderDrops=s.DecDrops,
+                    AvSync=s.Raw.Value("avsync")==null?(double?)null:s.Raw.Num("avsync"), Generates=s.Generated, Seeks=s.Seeks,
                     Interrupted=s.Interrupted, Focused=foreground, Interpolating=plan.Route==Route.Motion });
+                if (pacing.Comparing)
+                {
+                    // Do not descend another tier during the A/B trial. The decision
+                    // is made only on continuously running foreground playback.
+                    var trialLoss=pacing.Measure(now,s.Drops,s.Seeks,!s.Interrupted && foreground && active>2 && now-appliedAt>2);
+                    if (trialLoss.HasValue)
+                    {
+                        var prior=pacing.Complete(trialLoss.Value,guard.PresentationLimited);
+                        if(prior!=null)
+                        {
+                            limits=prior;
+                            limits.Reason="降低画质未改善呈现掉帧，恢复原画质；可按 Tab 查看掉帧";
+                            message(limits.Reason);guard.Reset(now);proposed=null;return;
+                        }
+                    }
+                    if(pacing.Comparing)
+                    {
+                        if(fault==Fault.Stalled || (fault==Fault.Overload && !guard.PresentationLimited))pacing.Cancel();
+                        else return;
+                    }
+                }
                 if (limits.CanRecover && guard.Stable && fault==Fault.None)
                 {
                     limits.Recover(); guard.Reset(now); proposed=null; message(limits.Reason);
@@ -607,9 +630,15 @@ namespace Aurora
                 {await LeaveNeural("独立渲染持续掉帧");return;}
                 if (fault!=Fault.None && plan.Enhanced)
                 {
+                    bool presentation=fault==Fault.Overload && preferences.QualityFirst &&
+                        guard.PresentationLimited && !s.Interrupted && plan.Shader;
+                    if(presentation && pacing.HoldQuality)return;
+                    bool compare=presentation && !pacing.Comparing && pacing.Start(limits,guard.DropRate);
+                    if(compare)limits=limits.TrialCopy();
                     if (fault==Fault.Stalled && plan.Route==Route.Motion)
                         limits.ReduceMotion(plan,"未检测到持续生成");
                     else limits.Reduce(plan);
+                    if(compare)limits.Reason="检测到呈现掉帧，试降一级并对比实际掉帧；无改善将恢复画质";
                     message(limits.Reason);
                     guard.Reset(now); proposed=null;
                 }

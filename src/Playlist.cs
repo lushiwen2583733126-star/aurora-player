@@ -89,9 +89,38 @@ namespace Aurora
             return i<0 || (i==1 && Char.IsLetter(name[0]) && name.Length>=3 &&
                 (name[2]=='\\' || name[2]=='/') && name.IndexOf(':',2)<0);
         }
+        // A user-selected M3U is still untrusted data. Do not probe a mapped
+        // network drive or follow a reparse point in any parent directory.
+        internal static bool LocalRegularFile(string file)
+        {
+            if(!LocalPath(file))return false;
+            try
+            {
+                string full=Path.GetFullPath(file), root=Path.GetPathRoot(full);
+                if(!LocalPath(root))return false;
+                var drive=new DriveInfo(root);
+                if(drive.DriveType!=DriveType.Fixed && drive.DriveType!=DriveType.Removable &&
+                   drive.DriveType!=DriveType.CDRom && drive.DriveType!=DriveType.Ram)return false;
+                string segment=root;
+                string[] parts=full.Substring(root.Length).Split(Path.DirectorySeparatorChar);
+                for(int i=0;i<parts.Length;i++)
+                {
+                    if(parts[i].Length==0)return false;
+                    segment=Path.Combine(segment,parts[i]);
+                    var attrs=File.GetAttributes(segment);
+                    if((attrs&FileAttributes.ReparsePoint)!=0 ||
+                       ((attrs&FileAttributes.Directory)!=0)!=(i<parts.Length-1))return false;
+                }
+                return parts.Length>0;
+            }
+            catch(IOException){return false;}
+            catch(ArgumentException){return false;}
+            catch(UnauthorizedAccessException){return false;}
+            catch(NotSupportedException){return false;}
+        }
         public static string[] ReadList(string file)
         {
-            if(!IsList(file) || !LocalPath(file) || new FileInfo(file).Length>2*1024*1024)
+            if(!IsList(file) || !LocalRegularFile(file) || new FileInfo(file).Length>2*1024*1024)
                 throw new InvalidDataException("请选择 2 MiB 以内的本机 M3U / M3U8 列表");
             string dir=Path.GetDirectoryName(Path.GetFullPath(file));
             var files=new List<string>();
@@ -100,9 +129,15 @@ namespace Aurora
                 string value=line.Trim();
                 if(value.StartsWith("#EXT-X-",StringComparison.OrdinalIgnoreCase))
                     throw new InvalidDataException("这是 HLS 清单，请通过网络入口打开有权播放的链接");
-                if(value.StartsWith("#") || !LocalPath(value) || !Files.Video(value))continue;
-                string path=Path.GetFullPath(Path.Combine(dir,value));
-                if(File.Exists(path) && (File.GetAttributes(path)&FileAttributes.ReparsePoint)==0)files.Add(path);
+                if(value.StartsWith("#") || !LocalPath(value))continue;
+                try
+                {
+                    string path=Path.GetFullPath(Path.Combine(dir,value));
+                    if(Files.Video(path) && LocalRegularFile(path))files.Add(path);
+                }
+                catch(ArgumentException){continue;}
+                catch(NotSupportedException){continue;}
+                catch(PathTooLongException){continue;}
                 if(files.Count>10000)throw new InvalidDataException("播放列表超过 10000 项");
             }
             return files.Distinct(StringComparer.OrdinalIgnoreCase).ToArray();

@@ -106,6 +106,59 @@ class BridgeTests(unittest.TestCase):
             self.assertFalse(t.is_alive())
             self.assertEqual(packets,[bridge.payload({"action":"catch","data":fields})])
             self.assertNotIn(b'c=',packets[0])
+    @unittest.skipUnless(sys.platform == 'win32','Windows-only receiver')
+    def test_split_capture_keeps_two_identities_and_refuses_bad_pair(self):
+        # Two synthetic manual clicks with different origins and credentials.
+        # No browser/real site/installed player is used.
+        rows = [
+            {"u":"https://example.invalid/capture/movie-30080.m4s?test=video",
+             "r":"https://example.invalid/watch","w":"","ua":"AuroraTest","c":"fixture=video"},
+            {"u":"https://audio.example.invalid/capture/movie-30280.m4s?test=audio",
+             "r":"https://audio.example.invalid/watch","w":"","ua":"AuroraTest","c":"fixture=audio"}
+        ]
+        encoded = [{k:bridge.encode(v) for k,v in row.items()} for row in rows]
+        posted=[]
+        with bridge.listener(lambda pkt: posted.append(pkt) is None) as server:
+            def post(obj, *, origin=bridge.ORIGIN, authenticated=True):
+                body=json.dumps(obj)
+                headers={"Origin":origin,"Content-Type":"application/json"}
+                if authenticated:
+                    headers["X-Aurora"]=server.secret
+                t=threading.Thread(target=server.handle_request)
+                t.start()
+                try:
+                    with contextlib.closing(http.client.HTTPConnection("127.0.0.1",server.server_port,timeout=5)) as c:
+                        c.request("POST","/play",body,headers)
+                        resp=c.getresponse()
+                        self.assertEqual(resp.getheader("Cache-Control"),"no-store")
+                        return resp.status
+                finally:
+                    t.join(5)
+                    self.assertFalse(t.is_alive())
+            video={"action":"catch","data":encoded[0]}
+            audio={"action":"catch","data":encoded[1]}
+            self.assertEqual(post(video,authenticated=False),403)
+            self.assertEqual(post(audio,origin="https://example.invalid"),403)
+            self.assertEqual(post(dict(video,audio=encoded[1])),403)
+            self.assertEqual(posted,[])
+            self.assertEqual(post(video),202)
+            self.assertEqual(post(audio),202)
+            self.assertEqual(len(posted),2)
+            from urllib.parse import parse_qs
+            for packet,expect in zip(posted, rows):
+                self.assertTrue(packet.startswith(b"mpv://play?") and packet.endswith(b"\n"))
+                query=parse_qs(packet.decode("ascii").strip().split("?",1)[1],strict_parsing=True)
+                # Every capture preserves its own authorization. Never merge
+                # cookies or referrers from the other independently sent track.
+                self.assertEqual({k:bridge.decode(v[0]) for k,v in query.items()},
+                                 {k:v for k,v in expect.items() if v})
+            same=dict(encoded[0],u=bridge.encode("https://example.invalid/capture/movie-30280.m4s"))
+            self.assertEqual(post(dict(video,audio=same)),202)
+            self.assertIn(("a="+same['u']).encode("ascii"),posted[-1])
+            wrong=dict(same,c=encoded[1]["c"])
+            self.assertEqual(post(dict(video,audio=wrong)),403)
+            self.assertEqual(len(posted),3)
+
     @unittest.skipUnless(sys.platform == 'win32','Windows launch path')
     def test_real_child_receives_only_fixed_argument_and_stdin(self):
         compiler = Path(os.environ['SystemRoot'])/'Microsoft.NET/Framework64/v4.0.30319/csc.exe'
