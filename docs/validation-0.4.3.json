@@ -66,5 +66,10 @@
     "dpi": 192,
     "capture": "PrintWindow actual application",
     "testLibrary": true
+  },
+  "cleanArchivePython": {
+    "first": "Windows WinError 10053 on invalid-origin rejection",
+    "fullRepeatPasses": 3,
+    "bridgeUnchanged": true
   }
 }
