@@ -22,7 +22,7 @@ for %%i in (LICENSE README.md NOTICE.md VALIDATION.md) do if exist "%%i" copy /y
 if not exist "%bin%\tools\cat" mkdir "%bin%\tools\cat" || exit /b 1
 copy /y /b "tools\cat\bridge.py" "%bin%\tools\cat\" >nul || exit /b 1
 copy /y /b "tools\cat\protocol_launcher.py" "%bin%\tools\cat\" >nul || exit /b 1
-for %%i in (docs\NETWORK.md docs\DailyControls.md docs\validation-0.4.2.json) do copy /y "%%i" "%bin%\docs\" >nul || exit /b 1
+for %%i in (docs\NETWORK.md docs\DailyControls.md docs\validation-0.4.2.json docs\validation-0.4.3.json docs\Aurora-0.4.3-home.jpg) do copy /y "%%i" "%bin%\docs\" >nul || exit /b 1
 echo Built %bin%\Aurora.exe
 if /i "%~1"=="test" (
   "%fx%\csc.exe" %common% %refs% %wpf% /target:exe /main:Aurora.Tests /out:"%bin%\Tests.exe" src\*.cs test\*.cs || exit /b 1

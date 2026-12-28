@@ -111,23 +111,87 @@ mp.register_script_message("aurora-choose", function(raw)
 end)
 mp.register_script_message("aurora-daily", function(action) post(action) end)
 -- Dedicated ASS layer survives embedded/native fullscreen and does not replace the OSC.
+-- Presentation only: a translucent panel with a label column. The text itself
+-- is produced by the host from measured renderer state and is not altered here.
+local assdraw = require "mp.assdraw"
 local overlay = mp.create_osd_overlay("ass-events")
 overlay.res_x, overlay.res_y = 1280, 720
 overlay.z = 100
+local measure = mp.create_osd_overlay("ass-events")
+measure.res_x, measure.res_y = 1280, 720
+measure.hidden, measure.compute_bounds = true, true
+-- ASS colours are &HBBGGRR&.
+local FONT = "\\fnMicrosoft YaHei UI\\bord0\\shad0\\blur0\\q2"
+local DIM, TEXT, ACCENT, WARN = "&HBDA592&", "&HFBF4EE&", "&HCEED80&", "&H6CC6FF&"
+local X, Y, PAD, LINE, SIZE, LABEL = 20, 18, 14, 22, 15, 96
+local function rows(text)
+    local out = {}
+    for raw in (text .. "\n"):gmatch("(.-)\n") do
+        -- The input is generated renderer metrics, nevertheless neutralise ASS syntax.
+        local line = raw:gsub("[{}\\]", " "):gsub("\r", "")
+        if line:find("%S") then out[#out+1] = line end
+    end
+    return out
+end
+local function inline(value, base)
+    -- Secondary labels inside a row ("    显示  ", "    GPU ") are dimmed.
+    return (value:gsub("(%s%s%s+)([^%s%d][^%s]*)(%s)", "%1{\\1c" .. DIM .. "}%2{\\1c" .. base .. "}%3"))
+end
+local function panel(lines)
+    local ass = assdraw.ass_new()
+    local y, widest = Y + PAD, 0
+    for i, line in ipairs(lines) do
+        ass:new_event(); ass:an(7); ass:pos(X + PAD, y)
+        if i == 1 then
+            local title, hint = line:match("^(.-)%s+(%[.*%])%s*$")
+            ass:append("{" .. FONT .. "\\fs" .. (SIZE + 1) .. "\\b1\\1c" .. TEXT .. "}" .. (title or line))
+            if hint then ass:append("{\\b0\\fs" .. (SIZE - 2) .. "\\1c" .. DIM .. "}    " .. hint) end
+            widest = math.max(widest, #line * SIZE * .42)
+            y = y + LINE + 8
+        else
+            local label, value = line:match("^(%S+)%s%s+(.*)$")
+            if not label then label, value = "", line end
+            local tone, mark = TEXT, DIM
+            if label == "算法实况" then tone = ACCENT end
+            if label == "掉帧" then
+                local out, dec = value:match("输出 (%d+) / 解码 (%d+)")
+                if (tonumber(out) or 0) > 0 or (tonumber(dec) or 0) > 0 then mark = WARN end
+            end
+            ass:append("{" .. FONT .. "\\fs" .. SIZE .. "\\1c" .. mark .. "}" .. label)
+            ass:new_event(); ass:an(7); ass:pos(X + PAD + LABEL, y)
+            ass:append("{" .. FONT .. "\\fs" .. SIZE .. "\\1c" .. tone .. "}" .. inline(value, tone))
+            widest = math.max(widest, LABEL + #value * SIZE * .42)
+            y = y + LINE
+        end
+    end
+    measure.data = ass.text
+    local bounds = measure:update()
+    local w = (bounds and bounds.x1) and (bounds.x1 - X + PAD) or (widest + PAD * 2)
+    local h = y - LINE + SIZE * 1.4 - Y + PAD
+    w = math.min(w, overlay.res_x - X * 2)
+    local box = assdraw.ass_new()
+    box:new_event(); box:an(7); box:pos(0, 0)
+    box:append("{\\bord1\\shad0\\blur0\\1c&H20140B&\\1a&H30&\\3c&H523B2A&\\3a&H50&}")
+    box:draw_start(); box:round_rect_cw(X, Y, X + w, Y + h, 10, 10); box:draw_stop()
+    box:new_event(); box:an(7); box:pos(0, 0)
+    box:append("{\\bord0\\shad0\\blur0\\1c&H523B2A&\\1a&H20&}")
+    box:draw_start(); box:rect_cw(X + PAD, Y + PAD + LINE + 2, X + w - PAD, Y + PAD + LINE + 3); box:draw_stop()
+    return box.text .. "\n" .. ass.text
+end
 local function status(text)
     if not text or text == "" then
         overlay:remove()
         mp.set_property_native("user-data/aurora-status-visible",false)
         return
     end
-    -- The input is generated renderer metrics, nevertheless neutralise ASS syntax.
-    text = text:gsub("[{}\\]", " "):gsub("\r",""):gsub("\n","\\N")
-    overlay.data = "{\\an7\\pos(20,18)\\fnMicrosoft YaHei UI\\fs21\\bord3\\shad1\\1c&HFFFFFF&\\3c&H101820&}" .. text
+    local lines = rows(text)
+    if #lines == 0 then return status("") end
+    overlay.data = panel(lines)
     overlay:update()
     mp.set_property_native("user-data/aurora-status-visible",true)
 end
 mp.register_script_message("aurora-status", status)
-mp.register_event("shutdown", function() overlay:remove() end)
+mp.register_event("shutdown", function() overlay:remove(); measure:remove() end)
 -- Track new GPU timing samples for the first fresh-frame pass. mpv retains a
 -- rolling window (up to 256 entries). A reset or an ambiguous match invalidates
 -- the interval. Redraws, filter fps and monitor refresh are separate quantities.

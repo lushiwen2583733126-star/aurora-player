@@ -1,0 +1,70 @@
+{
+  "version": "0.4.3",
+  "baseline": "582bbe4",
+  "scope": "presentation and version metadata only",
+  "environment": {
+    "gpu": "RTX 5060",
+    "hdr": "SDR",
+    "os": "Windows x64",
+    "display": "3840x2160 160 Hz",
+    "dpi": "200%"
+  },
+  "fixture": {
+    "durationSeconds": 75,
+    "fps": 24,
+    "audioTracks": 2,
+    "synthetic": true,
+    "height": 360,
+    "width": 640
+  },
+  "checks": {
+    "csharp": 490,
+    "python": 14,
+    "neural": 42
+  },
+  "fullscreen": {
+    "seekBefore": 15.0,
+    "preview": true,
+    "directedMouse": true,
+    "seekAfter": 59.083,
+    "previewCleared": true,
+    "paused": true
+  },
+  "tab": {
+    "off": true,
+    "on": true,
+    "observedRtxVsrOutput": "3840x2160",
+    "live": true
+  },
+  "menu": {
+    "audioPrevious": 1,
+    "selected": 2,
+    "visibleEpisodes": 3,
+    "audioNext": 2,
+    "audioBefore": 1
+  },
+  "windowButtons": {
+    "back": [
+      30,
+      20
+    ],
+    "forward": [
+      20,
+      30
+    ],
+    "previous": "E03→E02",
+    "next": "E02→E03"
+  },
+  "limitations": [
+    "Directed mouse, not new physical mouse test",
+    "Synthetic sample, no full-film benchmark",
+    "No new HDR/multi-display/multi-GPU/real authenticated stream or neural plugin end-to-end test",
+    "Intermittent presentation drops remain"
+  ],
+  "finalHome": {
+    "version": "0.4.3.0",
+    "dpi": 192,
+    "capture": "PrintWindow actual application",
+    "testLibrary": true
+  }
+}

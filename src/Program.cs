@@ -20,9 +20,9 @@ using Microsoft.Win32;
 [assembly:AssemblyTitle("Aurora Player")]
 [assembly:AssemblyProduct("Aurora Player")]
 [assembly:AssemblyDescription("极光放映室 · 本地与网络播放 · 自适应画质增强")]
-[assembly:AssemblyInformationalVersion("0.4.2")]
-[assembly:AssemblyVersion("0.4.2.0")]
-[assembly:AssemblyFileVersion("0.4.2.0")]
+[assembly:AssemblyInformationalVersion("0.4.3")]
+[assembly:AssemblyVersion("0.4.3.0")]
+[assembly:AssemblyFileVersion("0.4.3.0")]
 [assembly:AssemblyCopyright("Aurora Player contributors, GPL-3.0-or-later")]
 
 namespace Aurora
@@ -126,7 +126,7 @@ namespace Aurora
             var brush=(Brush)new BrushConverter().ConvertFromString(value);
             brush.Freeze(); return brush;
         }
-        static readonly Brush Mint=Color("#80EDCE"), Muted=Color("#ACBBD1"), Light=Color("#F0F5FE"),
+        static readonly Brush Mint=Color("#80EDCE"), Muted=Color("#A2B1C6"), Light=Color("#F3F6FC"),
             Transparent=Brushes.Transparent, SelectedBg=Color("#1B3539"), Level=Color("#151E2B");
         public void Report(string msg)
         {

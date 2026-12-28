@@ -135,7 +135,7 @@ namespace Aurora
             {
                 int index=i;
                 var btn=new Button{ Margin=new Thickness(5,0,5,0),Padding=new Thickness(15,13,10,14),
-                    HorizontalContentAlignment=HorizontalAlignment.Stretch, Background=Level,BorderBrush=Color("#243246") };
+                    HorizontalContentAlignment=HorizontalAlignment.Stretch, Background=Level,BorderBrush=Color("#29364A") };
                 var shell=new StackPanel();
                 var head=new DockPanel();
                 head.Children.Add(new TextBlock { Text=SceneIcons[i], FontFamily=new FontFamily("Segoe MDL2 Assets"),
@@ -261,7 +261,7 @@ namespace Aurora
                 var active=(int)State.Defaults.Scene==i;
                 modes[i].Background=active?SelectedBg:Level;
                 modes[i].Foreground=active?Mint:Light;
-                modes[i].BorderBrush=active ? Color("#509E92"):Color("#233143");
+                modes[i].BorderBrush=active ? Color("#509E92"):Color("#29364A");
             }
             DrawWall();
             var tiles=Find<System.Windows.Controls.Primitives.UniformGrid>("Tiles");

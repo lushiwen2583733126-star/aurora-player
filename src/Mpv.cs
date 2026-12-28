@@ -127,6 +127,8 @@ namespace Aurora
                 "--volume=" + Json.Format(volume), "--mute=" + (mute ? "yes" : "no"),
                 "--sub-auto=fuzzy", "--audio-file-auto=no", "--osd-level=1", "--osd-bar=no",
                 "--osd-font=Microsoft YaHei UI", "--osd-font-size=28",
+                // Softer navy outline for OSD text; also the menu background colour.
+                "--osd-outline-color=#0B1420", "--osd-selected-color=#80EDCE",
                 "--vo=" + (Api == "basic" ? "direct3d" : "gpu-next")
             };
             if (Api != "basic" && Api != "auto") args.Add("--gpu-api=" + Api);
@@ -272,7 +274,11 @@ namespace Aurora
                 "osc-windowcontrols=no", "osc-vidscale=yes", "osc-timetotal=yes",
                 "osc-deadzonesize=0.91", "osc-hidetimeout=1650", "osc-fadeduration=120",
                 "osc-seekbarkeyframes=no", "osc-seekbarstyle=knob", "osc-seekbarhandlesize=0.85",
-                "osc-background_color=#07121E", "osc-boxalpha=38", "osc-timecode_color=#80EDCE",
+                "osc-background_color=#07121E", "osc-boxalpha=64", "osc-timecode_color=#C9F3E7",
+                "osc-icon_style=fluent", "osc-title_color=#EEF4FB", "osc-buttons_color=#EEF4FB",
+                "osc-small_buttonsL_color=#C3D0E0", "osc-small_buttonsR_color=#C3D0E0",
+                "osc-time_pos_color=#FFFFFF", "osc-time_pos_outline_color=#07121E",
+                "osc-held_element_color=#80EDCE", "osc-chapter_fmt=章节 · %s",
                 "osc-dynamic_margins=yes", "osc-sub_margins=yes", "osc-boxvideo=no",
                 "osc-fullscreen_mbtn_left_command=script-message aurora-full",
                 "osc-fullscreen_mbtn_right_command=script-message aurora-full",
@@ -285,7 +291,12 @@ namespace Aurora
                 "osc-chapter_next_mbtn_right_command=script-message aurora-next",
                 "osc-audio_track_mbtn_right_command=script-message aurora-audio",
                 "osc-sub_track_mbtn_right_command=script-message aurora-sub",
-                "osc-volume_mbtn_right_command=script-message aurora-volume"
+                "osc-volume_mbtn_right_command=script-message aurora-volume",
+                // Selection menus (playlist, tracks, chapters) drawn by mpv's console.
+                "console-focused_back_color=#80EDCE", "console-focused_color=#07121E",
+                "console-match_color=#80EDCE", "console-background_alpha=48",
+                "console-corner_radius=12", "console-padding=14",
+                "console-menu_outline_size=1", "console-menu_outline_color=#2A3B52"
             });
         }
         internal async Task Pointer(int x,int y,string command,string key)

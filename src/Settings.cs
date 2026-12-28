@@ -218,8 +218,8 @@ namespace Aurora
                     "D3D11 "+(Profile.D3D?"通过":"不可用")+"   ·   Vulkan "+(Profile.Vulkan?"通过":"不可用")+
                     "   ·   VSR 滤镜 "+(Profile.VpFilter?"支持":"未发现")+"   ·   VapourSynth 接口 "+(Profile.VS?"支持":"未发现")+
                     "\n"+Profile.RtxStatus+(Profile.Vsr?"   ·   RGB 平均差 "+Profile.MeanDiff.ToString("0.00")+" / 255":"");
-                Text("Badge").Text=monitor==null?"Aurora  0.4 RC2":monitor.Width+" × "+monitor.Height+
-                    (monitor.Hz>0?"   ·   "+monitor.Hz.ToString("0.##")+" Hz":"")+"    /    "+(Profile==null?"Aurora  0.4 RC2":Profile.Version);
+                Text("Badge").Text=monitor==null?"Aurora  0.4.3":monitor.Width+" × "+monitor.Height+
+                    (monitor.Hz>0?"   ·   "+monitor.Hz.ToString("0.##")+" Hz":"")+"    /    "+(Profile==null?"Aurora  0.4.3":Profile.Version);
                 Find<System.Windows.Shapes.Ellipse>("Signal").Fill=Profile==null?Color("#FFCE85"):Mint;
             }
             finally { uiSync=false; }
@@ -246,7 +246,8 @@ namespace Aurora
                 if(closing)return;
                 Profile=probe; Player.Info=probe;
                 Player.Reconsider(true);
-                Report(probe.Detail+" · "+probe.RtxStatus);
+                // Plain wording for the status bar; the measured detail stays in Settings.
+                Report(probe.Detail+" · "+(probe.Vsr?"RTX 视频超分可用":probe.RtxStatus));
             }
             catch (Exception e) { Report("内核检查失败 · "+Files.Brief(e)); }
             finally
