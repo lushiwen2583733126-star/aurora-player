@@ -239,6 +239,13 @@ namespace Aurora
         }
         void LinkControls()
         {
+            Options("SleepMode",new[]{"定时关闭","播完关闭","15 分钟后","30 分钟后","60 分钟后","90 分钟后"},i=>{
+                sleepUntil=SleepDeadline(i,clock.Elapsed.TotalSeconds);
+                closeAfterFilm=i==1;
+                Report(i==0?"关闭计划已取消":i==1?"本片结束后关闭播放器":"将在 "+new[]{0,0,15,30,60,90}[i]+" 分钟后关闭播放器");
+            });
+            uiSync=true;
+            try {Combo("SleepMode").SelectedIndex=0;} finally {uiSync=false;}
             OnTask("Play",TogglePlay);
             OnTask("Back",()=>Adjust(-10));
             OnTask("Forward",()=>Adjust(10));
@@ -446,7 +453,7 @@ namespace Aurora
                 case "reload":await LoadSiblings(Player.Current.Path);await ShowQueue();break;
                 case "save-list":SaveQueue();break;
                 case "skip-chapters":
-                    State.SkipChapters=!State.SkipChapters;Dirty();
+                    State.SkipChapters=!State.SkipChapters;Box("ChapterSkip").IsChecked=State.SkipChapters;Dirty();
                     await Player.Send("script-message-to","daily","aurora-skip",State.SkipChapters?"yes":"no");
                     await Feedback("跳过片头片尾   "+(State.SkipChapters?"开":"关"));break;
                 case "loop-file":await Player.Send("cycle-values","loop-file","inf","no");break;

@@ -94,8 +94,16 @@ namespace Aurora
             Stats = Path.Combine(Files.Cache, endpoint + ".stat");
         }
 
+        internal static string Decoder(Engine engine,string api,bool direct)
+        {
+            // ReShade needs a copy-backed surface. Native D3D11 failed at feature evaluation.
+            if(engine==Engine.Neural)return "nvdec-copy";
+            if(api=="vulkan")return direct?"nvdec,d3d11va-copy":"d3d11va-copy";
+            return api=="basic"?"no":"auto-safe";
+        }
+
         public async Task Start(string file, IntPtr host, double position, double speed, double volume, bool mute,
-                                IEnumerable<string> extras = null, NetworkMedia network = null,int neuralPercent=0)
+                                IEnumerable<string> extras = null, NetworkMedia network = null,int neuralPercent=0,bool compact=false,bool nvdec=false)
         {
             Directory.CreateDirectory(Files.Cache);
             Directory.CreateDirectory(Files.Config);
@@ -114,7 +122,7 @@ namespace Aurora
                 "--no-input-default-bindings", "--input-builtin-drag-and-drop=no", "--no-input-terminal",
                 "--no-resume-playback", "--no-save-position-on-quit", "--no-terminal", "--pause=yes",
                 "--input-ipc-server=\\\\.\\pipe\\" + endpoint, "--keep-open=yes", "--idle=no",
-                "--volume-max=100", "--hwdec=" + (external ? "nvdec-copy" : Api == "vulkan" ? "d3d11va-copy" : Api == "basic" ? "no" : "auto-safe"),
+                "--volume-max=100", "--hwdec=" + Decoder(Engine,Api,nvdec),
                 "--gpu-shader-cache=yes", "--gpu-shader-cache-dir=" + Path.Combine(Files.Cache,"gpu"),
                 "--video-sync=audio", "--framedrop=vo", "--scale=ewa_lanczossharp", "--cscale=ewa_lanczos",
                 "--dscale=mitchell", "--linear-downscaling=no", "--scale-antiring="+(external ? "0.35" : "0.6"), "--cscale-antiring=0.6",
@@ -132,7 +140,12 @@ namespace Aurora
                 "--vo=" + (Api == "basic" ? "direct3d" : "gpu-next")
             };
             if (Api != "basic" && Api != "auto") args.Add("--gpu-api=" + Api);
-            if (Api == "vulkan") args.Add("--vulkan-swap-mode=mailbox");
+            if (Api == "vulkan") args.Add(compact?"--vulkan-swap-mode=fifo":"--vulkan-swap-mode=mailbox");
+            if(compact)
+            {
+                args.Add("--hwdec-extra-frames=2");
+                args.Add("--swapchain-depth=1");
+            }
             if (Probe)
             {
                 args.AddRange(new[] { "--no-audio", "--no-sub", "--no-osc", "--no-border", "--focus-on=never", "--show-in-taskbar=no" });
@@ -235,13 +248,31 @@ namespace Aurora
             finally { gate.Release(); }
         }
 
+        // Only the fixed, public property names are cached. Never cache media or command arguments.
+        internal static readonly object[][] SampleCommands=PlaybackSample.Keys.Select(k=>new object[]{"get_property",k}).ToArray();
+        static readonly string[] SamplePrefixes=SampleCommands.Select(cmd=>
+            "{\"command\":"+Json.Encode(cmd)+",\"request_id\":").ToArray();
+        internal static string SampleRequest(ref long sequence)
+        {
+            var text=new StringBuilder(4096);
+            foreach(var prefix in SamplePrefixes)
+                text.Append(prefix).Append(++sequence).Append("}\n");
+            return text.ToString();
+        }
+
         async Task<Map[]> Exchange(object[][] commands)
         {
             long first = count + 1;
-            var text = new StringBuilder();
-            foreach (var cmd in commands)
-                text.Append(codec.Encode(new {command = cmd, request_id = ++count})).Append('\n');
-            await writer.WriteAsync(text.ToString()).ConfigureAwait(false);
+            string wire;
+            if(ReferenceEquals(commands,SampleCommands))wire=SampleRequest(ref count);
+            else
+            {
+                var text = new StringBuilder();
+                foreach (var cmd in commands)
+                    text.Append(codec.Encode(new {command = cmd, request_id = ++count})).Append('\n');
+                wire=text.ToString();
+            }
+            await writer.WriteAsync(wire).ConfigureAwait(false);
             await writer.FlushAsync().ConfigureAwait(false);
             var answers = new Map[commands.Length];
             int pending = answers.Length;
@@ -313,8 +344,9 @@ namespace Aurora
         }
         public async Task<Map> Read(params string[] keys)
         {
-            var result = new Map();
-            var a = await Batch(keys.Select(k => new object[] { "get_property", k }).ToArray(), 75000).ConfigureAwait(false);
+            var result = new Map(keys.Length);
+            var requests=ReferenceEquals(keys,PlaybackSample.Keys)?SampleCommands:keys.Select(k => new object[] { "get_property", k }).ToArray();
+            var a = await Batch(requests, 75000).ConfigureAwait(false);
             for (int i = 0; i < keys.Length; i++) result[keys[i]] = a[i].Value("data");
             return result;
         }

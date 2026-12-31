@@ -73,7 +73,9 @@ namespace Aurora
             {
                 requestedAt=now;
                 attempts++;
-                next=now+(attempts<4 ? .30 : attempts<7 ? 1.35 : 3.5);
+                // A 16-second short otherwise spends most of its running time waiting for sample nine.
+                bool shortClip=sample.Duration>0 && sample.Duration<60;
+                next=now+(attempts<4 ? .30 : shortClip ? .50 : attempts<7 ? 1.35 : 3.5);
                 outstanding=true;
                 await m.Command("script-message","aurora-analyse");
             }

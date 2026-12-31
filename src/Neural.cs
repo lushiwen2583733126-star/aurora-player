@@ -1,4 +1,4 @@
-﻿// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -52,6 +52,7 @@ namespace Aurora
             if(p.NeuralMode==0 || !Safe(s) || p.Scene==Scene.Original || p.Motion>0 || p.TrueHdr ||
                 p.Manual==1 || limits.NoBoost || d.Hdr) return false;
             if(p.NeuralMode==2)return true;
+            if(p.ManualShader!=0)return false;
             return (p.Scene==Scene.Film || p.Scene==Scene.Auto && s.Kind==PictureKind.Natural) &&
                 s.EffectiveFps<=30.1 && s.Pixels<=1920L*1080 && EnhancementPolicy.Factor(s,d,p,limits)>=1.3;
         }
@@ -316,4 +317,3 @@ namespace Aurora
         }
     }
 }
-

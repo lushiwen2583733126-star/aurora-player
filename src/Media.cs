@@ -23,16 +23,20 @@ namespace Aurora
         public string Title { get { return Film.Title(); } }
         public string Ext { get { return Path.GetExtension(Film.Path).TrimStart('.').ToUpperInvariant(); } }
         public string Folder { get { return Path.GetDirectoryName(Film.Path); } }
-        public string History { get { return Film.Resume()>0 ? "续播  "+Files.Clock(Film.Resume()) : ""; } }
+        public string Badge { get { return Film.H>=2160?"4K":Film.H>=1080?"FHD":Film.H>=720?"HD":Ext; } }
+        public string Heart { get { return Film.Favorite?"♥":""; } }
+        public double Percent { get { return Film.Duration>0 ? Film.Resume()*100/Film.Duration : 0; } }
+        public string History { get { return (Film.Watched?"已看  ":"")+(Film.Resume()>0 ? "续播  "+Files.Clock(Film.Resume()) : Film.Duration>0?Files.Clock(Film.Duration):Film.Watched?"":"尚未播放"); } }
     }
 
     sealed partial class Shell
     {
         static readonly string[] SceneNames={"自动适配","高清动漫","老番修复","真人实拍","原画质","柔和降噪","RTX 影视"};
-        static readonly string[] SceneNotes={"识别线条与纹理","还原动画线条","改善柔化画面","增强实拍细节","关闭画质增强"};
+        static readonly string[] SceneNotes={"按片源选择算法","还原动画线条","改善柔化画面","增强实拍细节","关闭画质增强"};
         static readonly string[] SceneIcons={"\uE945","\uE7C5","\uE81C","\uE8B2","\uE7F4"};
         static readonly string[] WallNames={"极光湖畔","落日晚霞","月色群山"};
         readonly SemaphoreSlim thumbs=new SemaphoreSlim(1,1);
+        readonly Dictionary<string,ImageSource> covers=new Dictionary<string,ImageSource>(StringComparer.OrdinalIgnoreCase);
         readonly Dictionary<string,ImageSource> images=new Dictionary<string,ImageSource>(StringComparer.OrdinalIgnoreCase);
         readonly Button[] modes=new Button[5];
         ListBox List { get { return Find<ListBox>("List"); } }
@@ -52,8 +56,20 @@ namespace Aurora
             return dialog.ShowDialog(Window)==true ? dialog.FileNames : new string[0];
         }
 
+        bool updatingFolder;
         void LinkMedia()
         {
+            Options("FolderScene",new[]{"跟随默认"}.Concat(SceneNames),i=>{
+                var f=Highlighted;
+                string key=Library.FolderKey(f);
+                if(updatingFolder || String.IsNullOrEmpty(key))return;
+                if(i==0)State.DirectoryScenes.Remove(key);
+                else State.DirectoryScenes[key]=(Scene)(i-1);
+                if(Player.Current!=null && Player.Current.Custom==null && Library.FolderKey(Player.Current)==key)
+                    Player.Reconsider(true);
+                Dirty();Details();
+                Report(i==0?"本目录已恢复默认场景":"同目录使用"+SceneNames[i-1]+"，单片偏好优先");
+            });
             OnTask("Open",OpenMedia);
             OnTask("LibAdd",OpenMedia);
             OnTask("OpenHere",async ()=>{
@@ -72,19 +88,39 @@ namespace Aurora
                 else if (featured!=null) { Navigate("LibraryPage"); SelectFilm(featured); }
                 else await ImportFolder();
             });
-            On("AllMovies",()=>Navigate("LibraryPage"));
+            On("AllMovies",()=>{filter=0;Search.Clear();Navigate("LibraryPage");});
             On("Advanced",()=>Navigate("SettingsPage"));
             On("ClearSearch",()=>{ Search.Clear(); Search.Focus(); });
             Search.TextChanged+=(s,e)=>{
                 bool filled=Search.Text.Length>0;
                 Show("SearchHint",!filled); Show("ClearSearch",filled);
-                if (filled && Page!="LibraryPage") Navigate("LibraryPage");
+                if (filled && Page!="LibraryPage") {filter=0;Navigate("LibraryPage");}
                 else if (Page=="LibraryPage") RefreshList();
             };
             Search.KeyDown+=(s,e)=>{
                 if (e.Key==Key.Enter) { Navigate("LibraryPage"); List.Focus(); e.Handled=true; }
             };
-            List.SelectionChanged+=(s,e)=>Details();
+            var style=new Style(typeof(Border));
+            style.Setters.Add(new EventSetter(FrameworkElement.LoadedEvent,new RoutedEventHandler(LoadPoster)));
+            List.Resources.Add("PosterStyle",style);
+            On("Everything",()=>Filter(0));
+            On("Watching",()=>Filter(1));
+            On("Favorites",()=>Filter(2));
+            On("Seen",()=>Filter(3));
+            On("ToggleWatched",()=>{
+                var f=Highlighted;
+                if(f==null)return;
+                f.Watched=!f.Watched;Dirty();RefreshList();
+            });
+            On("Order",()=>{order=(order+1)%3;RefreshList();});
+            On("BackPage",()=>DisplayPage(pageIndex-1,null));
+            On("NextPage",()=>DisplayPage(pageIndex+1,null));
+            On("Star",()=>{
+                var f=Highlighted;
+                if(f==null)return;
+                f.Favorite=!f.Favorite; Dirty(); RefreshList();
+            });
+            List.SelectionChanged+=(s,e)=>{if(!bindingPage)Details();};
             List.MouseDoubleClick+=async (s,e)=>{
                 if (ItemsControl.ContainerFromElement(List,e.OriginalSource as DependencyObject) != null)
                     await Safe(()=>StartFilm(Highlighted));
@@ -135,7 +171,7 @@ namespace Aurora
             {
                 int index=i;
                 var btn=new Button{ Margin=new Thickness(5,0,5,0),Padding=new Thickness(15,13,10,14),
-                    HorizontalContentAlignment=HorizontalAlignment.Stretch, Background=Level,BorderBrush=Color("#29364A") };
+                    HorizontalContentAlignment=HorizontalAlignment.Stretch, Background=Level,BorderBrush=Color("#303239") };
                 var shell=new StackPanel();
                 var head=new DockPanel();
                 head.Children.Add(new TextBlock { Text=SceneIcons[i], FontFamily=new FontFamily("Segoe MDL2 Assets"),
@@ -146,6 +182,7 @@ namespace Aurora
                 btn.Content=shell;
                 btn.Click+=(s,e)=>{
                     State.Defaults.Scene=(Scene)index;
+                    State.Defaults.ManualShader=0;
                     Changed(true); Home();
                     Report("默认画质已切换为"+SceneNames[index]+"，保留已有的单片设置");
                 };
@@ -192,7 +229,7 @@ namespace Aurora
                 });
                 if (closing) return;
                 int n=Add(found);
-                Search.Clear(); Navigate("LibraryPage");
+                filter=0; Search.Clear(); Navigate("LibraryPage");
                 Report("新增 "+n+" 部影片"+(skipped>0 ? " · 跳过 "+skipped+" 个链接或不可访问目录" : ""));
             }
             finally { scanning=false; Btn("Folder").IsEnabled=true; }
@@ -209,37 +246,80 @@ namespace Aurora
             Dirty();
             return State.Films.Count-before;
         }
+        int filter,order,pageIndex;
+        bool bindingPage;
+        const int PageSize=8;
+        List<Film> results=new List<Film>();
+        void LoadPoster(object sender,RoutedEventArgs e)
+        {
+            var box=(Border)sender;
+            var row=box.DataContext as MovieRow;
+            if(row==null || (string)box.Tag==row.Film.Path)return;
+            box.Background=WallBrush(0,460);
+            RequestImage(row.Film,box);
+        }
+        void Filter(int value) { filter=value; RefreshList(); }
+        internal static List<Film> Query(IEnumerable<Film> films,int filter,int order,string query)
+        {
+            var found=films.Where(f=>(filter==0 || (filter==1?f.Resume()>0:filter==2?f.Favorite:f.Watched)) &&
+                (query.Length==0 || f.Title().IndexOf(query,StringComparison.CurrentCultureIgnoreCase)>=0));
+            if(order==1)return found.OrderByDescending(f=>f.Viewed).ToList();
+            if(order==2)return found.OrderBy(f=>f.Title(),StringComparer.CurrentCultureIgnoreCase).ToList();
+            var items=found.ToList(); items.Reverse();return items;
+        }
         void RefreshList()
         {
             string query=Search.Text.Trim();
             var previous=Highlighted;
-            var found=State.Films.Where(f=>f.Title().IndexOf(query,StringComparison.CurrentCultureIgnoreCase)>=0)
-                .Select(x=>new MovieRow{Film=x}).ToList();
-            List.ItemsSource=found;
-            Text("LibCount").Text=found.Count+" 部"+(query!=""?"匹配":"影片");
-            Text("EmptyHint").Text=query!=""?"没有找到匹配影片":"片库里还没有影片";
-            Show("Empty",found.Count==0);
-            List.SelectedItem=found.FirstOrDefault(x=>x.Film==previous) ?? found.FirstOrDefault();
+            results=Query(State.Films,filter,order,query);
+            var tabs=new[]{"Everything","Watching","Favorites","Seen"};
+            for(int i=0;i<tabs.Length;i++){
+                Btn(tabs[i]).Background=i==filter?SelectedBg:Transparent;
+                Btn(tabs[i]).Foreground=i==filter?Mint:Muted;
+            }
+            Btn("Order").Content=new[]{"最近添加 ↓","最近播放 ↓","片名 A–Z"}[order];
+            Text("LibCount").Text=results.Count+" 部";
+            Text("EmptyHint").Text=query!=""?"没有找到匹配影片":filter==1?"暂无续播记录":filter==2?"还没有收藏影片":filter==3?"暂无已看影片":"片库里还没有影片";
+            Show("Empty",results.Count==0);
+            DisplayPage(Math.Max(0,results.IndexOf(previous))/PageSize,previous);
+        }
+        void DisplayPage(int index,Film selected)
+        {
+            int last=Math.Max(0,results.Count-1)/PageSize;
+            pageIndex=Math.Max(0,Math.Min(last,index));
+            var rows=results.Skip(pageIndex*PageSize).Take(PageSize).Select(f=>new MovieRow{Film=f}).ToList();
+            bindingPage=true;
+            try {
+                List.ItemsSource=rows;
+                List.SelectedItem=rows.FirstOrDefault(r=>r.Film==selected)??rows.FirstOrDefault();
+            } finally {bindingPage=false;}
+            Btn("BackPage").IsEnabled=pageIndex>0; Btn("NextPage").IsEnabled=pageIndex<last;
+            Text("PageCount").Text=(pageIndex+1)+" / "+(last+1);
             Details();
         }
         void SelectFilm(Film f)
         {
-            Search.Clear();
-            var row=List.Items.OfType<MovieRow>().FirstOrDefault(x=>x.Film==f);
-            if (row!=null) { List.SelectedItem=row; List.ScrollIntoView(row); }
+            filter=0;Search.Clear(); RefreshList();
+            DisplayPage(results.IndexOf(f)/PageSize,f);
         }
         void Details()
         {
             var f=Highlighted;
+            Show("FolderPolicy",f!=null);
+            updatingFolder=true;
+            try {Combo("FolderScene").SelectedIndex=State.FolderChoice(f);}
+            finally {updatingFolder=false;}
             Show("DetailActions",f!=null); Show("Forget",f!=null);
             Text("TitleDetail").Text=f==null?"影片详情":f.Title();
             Text("Meta").Text=f==null?"双击列表中的影片即可播放":f.Detail();
             Text("ResumeNote").Text=f==null ? "" : SceneNames[(int)State.For(f).Scene] +
-                (f.Custom!=null?" · 仅本片":" · 默认") + (f.Resume()>0 ? "    续播至 "+Files.Clock(f.Resume()) : "");
+                (f.Custom!=null?" · 仅本片":State.FolderChoice(f)>0?" · 本目录":" · 默认") + (f.Resume()>0 ? "    续播至 "+Files.Clock(f.Resume()) : "");
             Text("FilePath").Text=f==null?"":f.Path;
             Btn("PlaySelected").Content=f!=null && f.Resume()>0 ? "继续播放" : "播放";
             Show("PlayStart",f!=null && f.Resume()>0);
-            var box=Find<Border>("Cover"); box.Background=WallBrush(0,650);
+            Btn("ToggleWatched").Content=f!=null && f.Watched?"✓  已看":"标为已看";
+            Btn("Star").Content=f!=null && f.Favorite?"♥  已收藏":"♡  收藏";
+            var box=Find<Border>("Cover"); box.Tag=null; box.Background=WallBrush(0,650);
             if (f!=null) RequestImage(f,box);
         }
         bool HasRecent() { return State.Films.Any(f=>f.Viewed>0); }
@@ -261,10 +341,12 @@ namespace Aurora
                 var active=(int)State.Defaults.Scene==i;
                 modes[i].Background=active?SelectedBg:Level;
                 modes[i].Foreground=active?Mint:Light;
-                modes[i].BorderBrush=active ? Color("#509E92"):Color("#29364A");
+                modes[i].BorderBrush=active ? Color("#567FAE"):Color("#303239");
             }
             DrawWall();
             var tiles=Find<System.Windows.Controls.Primitives.UniformGrid>("Tiles");
+            Text("ShelfName").Text=recent.Any()?"最近播放":"最近添加";
+            if(!recent.Any())recent=State.Films.AsEnumerable().Reverse().Take(4).ToList();
             tiles.Children.Clear(); Show("Shelf",recent.Any());
             foreach(var item in recent) tiles.Children.Add(Tile(item));
             Compact();

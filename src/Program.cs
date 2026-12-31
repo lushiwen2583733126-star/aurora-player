@@ -20,9 +20,9 @@ using Microsoft.Win32;
 [assembly:AssemblyTitle("Aurora Player")]
 [assembly:AssemblyProduct("Aurora Player")]
 [assembly:AssemblyDescription("极光放映室 · 本地与网络播放 · 自适应画质增强")]
-[assembly:AssemblyInformationalVersion("0.4.3")]
-[assembly:AssemblyVersion("0.4.3.0")]
-[assembly:AssemblyFileVersion("0.4.3.0")]
+[assembly:AssemblyInformationalVersion("0.5.1")]
+[assembly:AssemblyVersion("0.5.1.0")]
+[assembly:AssemblyFileVersion("0.5.1.0")]
 [assembly:AssemblyCopyright("Aurora Player contributors, GPL-3.0-or-later")]
 
 namespace Aurora
@@ -126,8 +126,8 @@ namespace Aurora
             var brush=(Brush)new BrushConverter().ConvertFromString(value);
             brush.Freeze(); return brush;
         }
-        static readonly Brush Mint=Color("#80EDCE"), Muted=Color("#A2B1C6"), Light=Color("#F3F6FC"),
-            Transparent=Brushes.Transparent, SelectedBg=Color("#1B3539"), Level=Color("#151E2B");
+        static readonly Brush Mint=Color("#A2CEFF"), Muted=Color("#A2B1C6"), Light=Color("#F3F6FC"),
+            Transparent=Brushes.Transparent, SelectedBg=Color("#263750"), Level=Color("#1B1D22");
         public void Report(string msg)
         {
             if (closing) return;
@@ -143,14 +143,20 @@ namespace Aurora
             startup=args;
             using (var xaml=Assembly.GetExecutingAssembly().GetManifestResourceStream("Aurora.Main.xaml"))
                 Window=(Window)XamlReader.Load(xaml);
+            bool fresh=!File.Exists(Files.StatePath) && !File.Exists(Files.StatePath+".bak");
             State=Library.Load(Files.StatePath,out loadNote);
+            if(fresh && PrivateImport.NeuralReady && NeuralPolicy.Enabled())
+            {
+                State.Defaults.NeuralMode=1;
+                State.Defaults.Aim=Aim.Screen;
+            }
             var area=SystemParameters.WorkArea;
             Window.Width=Math.Max(Window.MinWidth,Math.Min(area.Width,State.WindowW));
             Window.Height=Math.Max(Window.MinHeight,Math.Min(area.Height,State.WindowH));
             if (State.Maximized) Window.WindowState=WindowState.Maximized;
             Window.SourceInitialized+=(s,e)=>{
                 hwnd=new WindowInteropHelper(Window).Handle;
-                int on=1, caption=0x0019100B;
+                int on=1, caption=0x00151211;
                 DwmSetWindowAttribute(hwnd,20,ref on,4);
                 DwmSetWindowAttribute(hwnd,35,ref caption,4);
             };
@@ -251,6 +257,17 @@ namespace Aurora
         {
             if (setupShown || closing) return;
             if (page!="Player" && fullscreen) Full(false);
+            if(page=="Player" && Page!="Player")
+            {
+                Find<Border>("Sky").Background=Level;
+                Find<System.Windows.Controls.Primitives.UniformGrid>("Tiles").Children.Clear();
+                bindingPage=true;
+                try { List.ItemsSource=null; results.Clear(); } finally {bindingPage=false;}
+                Find<Border>("Cover").Tag=null;
+                Find<Border>("Cover").Background=Level;
+                Find<WrapPanel>("Walls").Children.Clear();
+                images.Clear(); covers.Clear();
+            }
             Page=page;
             for(int i=0;i<navNames.Length;i++)
             {
@@ -262,7 +279,7 @@ namespace Aurora
             if (page=="Home") Home();
             else if (page=="LibraryPage") RefreshList();
             else if (page=="SettingsPage") { UpdateOptions(); Wallpapers(); }
-            else if (page=="Player") UpdateOptions();
+            else if (page=="Player") { UpdateOptions(); PaintStatus(); }
             Compact();
         }
         void Dirty() { if(!closing) { persist.Stop(); persist.Start(); } }
@@ -290,6 +307,12 @@ namespace Aurora
             if (acquisition!=null) acquisition.Cancel();
             Player.Dispose(); Save();
         }
+        double sleepUntil;
+        bool closeAfterFilm;
+        internal static double SleepDeadline(int index,double now)
+        {
+            return index<2?0:now+60*new[]{0,0,15,30,60,90}[index];
+        }
         async Task Pulse()
         {
             if (closing || stepBusy) return;
@@ -297,6 +320,10 @@ namespace Aurora
             try
             {
                 var now=clock.Elapsed.TotalSeconds;
+                if(sleepUntil>0 && now>=sleepUntil && !installing && !Player.Busy && !Checking && !openingStream && !localOpening)
+                {
+                    sleepUntil=0;Window.Close();return;
+                }
                 if (now-lastScreen>=2 && !Checking && !installing)
                 {
                     lastScreen=now;
@@ -340,12 +367,18 @@ namespace Aurora
                     {
                         Player.Remember();
                         SyncViewport();
-                        PaintStatus();
+                        if(Page=="Player" && !fullscreen) PaintStatus();
                         await UpdateStatusOverlay();
                         if (now-lastSave>7) Save();
                         if (Player.Last.End && !Player.NetworkInterrupted && !atEnd)
                         {
                             atEnd=true;
+                            if(Player.Current!=null && Player.Current.Network==null)
+                            {
+                                Player.Current.Watched=true;Dirty();
+                                if(Page=="LibraryPage")RefreshList();
+                            }
+                            if(closeAfterFilm){Window.Close();return;}
                             if (State.AutoNext) await PlayNext(true);
                         }
                         else if (!Player.Last.End) atEnd=false;
@@ -362,7 +395,7 @@ namespace Aurora
                     if(network.Length>0){Text("Notice").Text=network;Text("Notice").ToolTip=network;return;}
                     if(Player.Applied==null)return;
                     string reason=Player.Applied.Reason;
-                    Text("Notice").Text=Player.Engine==Engine.Neural ? Player.Neural :
+                    Text("Notice").Text=Player.Engine==Engine.Neural ? "DLSS 5 · "+Player.Neural :
                         !String.IsNullOrEmpty(reason)?reason: State.For(Player.Current).Scene==Scene.Auto ?
                         "根据当前画面和设备能力自动适配" : "正在使用"+SceneNames[(int)State.For(Player.Current).Scene];
                     Text("Notice").ToolTip=Text("Notice").Text;

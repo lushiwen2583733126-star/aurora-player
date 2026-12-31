@@ -72,10 +72,24 @@ namespace Aurora
                 await thumbs.WaitAsync();
                 try
                 {
-                    if(closing || (string)frame.Tag!=film.Path) return;
-                    string path=await Task.Run(()=>Thumbnail(exe,film.Path));
-                    if(path!=null && !closing && (string)frame.Tag==film.Path)
-                        frame.Background=Cover(await Task.Run(()=>Picture(path,600)));
+                    if(closing || Page=="Player" || (string)frame.Tag!=film.Path || (!frame.IsVisible && frame.Name=="Poster")) return;
+                    string path=await Task.Run(()=>{
+                        string poster=Path.ChangeExtension(film.Path,".jpg");
+                        if(File.Exists(poster))return poster;
+                        poster=Path.ChangeExtension(film.Path,".png");
+                        if(File.Exists(poster))return poster;
+                        return Thumbnail(exe,film.Path);
+                    });
+                    if(path==null || closing || Page=="Player" || (string)frame.Tag!=film.Path)return;
+                    ImageSource image;
+                    bool generated=Files.Within(Files.Cache,path);
+                    if(!generated || !covers.TryGetValue(path,out image))
+                    {
+                        image=await Task.Run(()=>Picture(path,600));
+                        if(covers.Count>=20)covers.Clear();
+                        if(generated && Page!="Player")covers[path]=image;
+                    }
+                    if(!closing && Page!="Player" && (string)frame.Tag==film.Path)frame.Background=Cover(image);
                 }
                 finally { thumbs.Release(); }
             }
@@ -108,7 +122,7 @@ namespace Aurora
         void DrawWall()
         {
             int n=State.Wall;
-            Find<Border>("Sky").Background=WallBrush(n,2400);
+            Find<Border>("Sky").Background=WallBrush(n,Math.Min(2400,Math.Max(960,(int)(Window.Width*System.Windows.Media.VisualTreeHelper.GetDpi(Window).DpiScaleX))));
             Text("WallName").Text=WallName(n)+"   "+(n+1).ToString("00")+" / "+WallCount.ToString("00");
             Text("WallName").MaxWidth=210;
             Text("WallName").TextTrimming=TextTrimming.CharacterEllipsis;

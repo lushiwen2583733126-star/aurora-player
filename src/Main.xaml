@@ -2,14 +2,14 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Aurora Player   ·   极光放映室" WindowStartupLocation="CenterScreen"
         Width="1190" Height="770" MinWidth="890" MinHeight="580"
-        Background="#0B1019" Foreground="#F3F6FC" FontFamily="Segoe UI, Microsoft YaHei UI" FontSize="14"
+        Background="#111215" Foreground="#F3F6FC" FontFamily="Segoe UI, Microsoft YaHei UI" FontSize="14"
         UseLayoutRounding="True" TextOptions.TextFormattingMode="Display" AllowDrop="True">
   <Window.Resources>
-    <SolidColorBrush x:Key="Mint" Color="#80EDCE"/>
+    <SolidColorBrush x:Key="Mint" Color="#A2CEFF"/>
     <SolidColorBrush x:Key="Dim" Color="#A2B1C6"/>
     <SolidColorBrush x:Key="Ink" Color="#091822"/>
-    <SolidColorBrush x:Key="Layer" Color="#151E2B"/>
-    <SolidColorBrush x:Key="Stroke" Color="#29364A"/>
+    <SolidColorBrush x:Key="Layer" Color="#1B1D22"/>
+    <SolidColorBrush x:Key="Stroke" Color="#303239"/>
     <Style TargetType="ToolTip">
       <Setter Property="Foreground" Value="#F3F6FC"/><Setter Property="Background" Value="#223042"/>
       <Setter Property="Padding" Value="10,7"/><Setter Property="BorderBrush" Value="#36465C"/>
@@ -18,7 +18,7 @@
     <Style TargetType="Button">
       <Setter Property="Cursor" Value="Hand"/><Setter Property="Foreground" Value="#E3EBF6"/>
       <Setter Property="FontSize" Value="14"/><Setter Property="FontWeight" Value="Medium"/>
-      <Setter Property="Background" Value="#202D3E"/><Setter Property="BorderBrush" Value="Transparent"/>
+      <Setter Property="Background" Value="#292C33"/><Setter Property="BorderBrush" Value="Transparent"/>
       <Setter Property="BorderThickness" Value="1"/><Setter Property="MinHeight" Value="34"/>
       <Setter Property="Padding" Value="15,6"/><Setter Property="VerticalAlignment" Value="Center"/>
       <Setter Property="HorizontalContentAlignment" Value="Center"/>
@@ -72,7 +72,7 @@
     </Style>
     <Style x:Key="Card" TargetType="Border">
       <Setter Property="CornerRadius" Value="14"/><Setter Property="Background" Value="{StaticResource Layer}"/>
-      <Setter Property="BorderBrush" Value="#29364A"/><Setter Property="BorderThickness" Value="1"/><Setter Property="Padding" Value="22,19"/>
+      <Setter Property="BorderBrush" Value="#303239"/><Setter Property="BorderThickness" Value="1"/><Setter Property="Padding" Value="22,19"/>
     </Style>
     <Style TargetType="CheckBox">
       <Setter Property="VerticalAlignment" Value="Center"/><Setter Property="Foreground" Value="#E3EBF6"/>
@@ -112,7 +112,7 @@
       </ControlTemplate></Setter.Value></Setter>
     </Style>
     <Style TargetType="ComboBox">
-      <Setter Property="Foreground" Value="#F3F6FC"/><Setter Property="Background" Value="#202D3E"/>
+      <Setter Property="Foreground" Value="#F3F6FC"/><Setter Property="Background" Value="#292C33"/>
       <Setter Property="VerticalAlignment" Value="Center"/><Setter Property="MinHeight" Value="34"/>
       <Setter Property="Padding" Value="12,5,30,5"/><Setter Property="Cursor" Value="Hand"/>
       <Setter Property="ToolTipService.ShowOnDisabled" Value="True"/>
@@ -185,9 +185,9 @@
     </Style>
   </Window.Resources>
 
-  <Grid x:Name="Root" Background="#0B1019">
+  <Grid x:Name="Root" Background="#111215">
     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-    <Border x:Name="Header" Height="72" BorderBrush="#202C3B" BorderThickness="0,0,0,1">
+    <Border x:Name="Header" Height="72" BorderBrush="#292C32" BorderThickness="0,0,0,1">
       <DockPanel Margin="26,0">
         <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,29,0">
           <Viewbox Width="34" Height="32">
@@ -199,7 +199,7 @@
           <TextBlock Text="Aurora" FontFamily="Segoe UI Semibold" FontSize="24" Margin="9,0,0,2"/>
         </StackPanel>
         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-          <Border Background="#151E2B" CornerRadius="9" Height="36" Margin="0,0,13,0" BorderThickness="1" BorderBrush="#29364A">
+          <Border Background="#1B1D22" CornerRadius="9" Height="36" Margin="0,0,13,0" BorderThickness="1" BorderBrush="#303239">
             <Grid x:Name="SearchArea" Width="158" Margin="12,0,10,0">
               <TextBlock Text="&#xE721;" FontFamily="Segoe MDL2 Assets" FontSize="14" VerticalAlignment="Center" Foreground="#8D9DB4"/>
               <TextBlock x:Name="SearchHint" Text="搜索片库" Margin="25,0,0,0" Foreground="#8D9DB4" VerticalAlignment="Center" IsHitTestVisible="False"/>
@@ -264,7 +264,7 @@
         </Border>
         <StackPanel x:Name="Shelf" Grid.Row="1" Visibility="Collapsed">
           <DockPanel Margin="0,13,0,9">
-            <TextBlock Text="最近播放" Style="{StaticResource Title}" FontSize="19"/>
+            <TextBlock x:Name="ShelfName" Text="最近播放" Style="{StaticResource Title}" FontSize="19"/>
             <Button x:Name="AllMovies" Style="{StaticResource Quiet}" HorizontalAlignment="Right" MinHeight="24" Content="全部影片   ›"/>
           </DockPanel>
           <UniformGrid x:Name="Tiles" Columns="4" Rows="1" Margin="-6,0"/>
@@ -281,42 +281,54 @@
         <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
         <DockPanel Margin="0,0,0,18">
           <Button x:Name="Folder" DockPanel.Dock="Right" Content="导入文件夹"/>
-          <TextBlock Text="本地片库" Style="{StaticResource Title}" FontSize="24"/>
+          <Button x:Name="Order" DockPanel.Dock="Right" Margin="0,0,10,0" Content="最近添加 ↓"/>
+          <Button x:Name="Everything" Style="{StaticResource Nav}" Content="全部影片"/>
+          <Button x:Name="Watching" Style="{StaticResource Nav}" Content="继续观看"/>
+          <Button x:Name="Favorites" Style="{StaticResource Nav}" Content="♡  收藏"/>
+          <Button x:Name="Seen" Style="{StaticResource Nav}" Content="已看"/>
           <TextBlock x:Name="LibCount" Style="{StaticResource Small}" Margin="16,4,0,0"/>
         </DockPanel>
         <Grid Grid.Row="1">
-          <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="18"/><ColumnDefinition Width="0.64*"/></Grid.ColumnDefinitions>
+          <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="18"/><ColumnDefinition Width="0.49*"/></Grid.ColumnDefinitions>
           <Border Style="{StaticResource Card}" Padding="7">
             <Grid>
-              <ListBox x:Name="List" Background="Transparent" Foreground="#E3EBF6" BorderThickness="0"
-                 ScrollViewer.HorizontalScrollBarVisibility="Disabled" VirtualizingPanel.IsVirtualizing="True"
-                 VirtualizingPanel.VirtualizationMode="Recycling" ScrollViewer.CanContentScroll="True">
+              <Grid.RowDefinitions><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+              <ListBox x:Name="List" Background="Transparent" Foreground="#F3F6FC" BorderThickness="0"
+                       ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Disabled">
+                <ListBox.ItemsPanel><ItemsPanelTemplate><UniformGrid Rows="2" Columns="4"/></ItemsPanelTemplate></ListBox.ItemsPanel>
                 <ListBox.ItemContainerStyle><Style TargetType="ListBoxItem">
                   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ListBoxItem">
-                    <Border x:Name="Row" CornerRadius="8" Background="Transparent" Padding="15,11" Margin="1,1">
+                    <Border x:Name="Row" CornerRadius="10" Padding="5" BorderThickness="2" BorderBrush="Transparent" Background="Transparent" Margin="2">
                       <ContentPresenter/>
                     </Border>
                     <ControlTemplate.Triggers>
-                      <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Row" Property="Background" Value="#1B293D"/></Trigger>
-                      <Trigger Property="IsSelected" Value="True"><Setter TargetName="Row" Property="Background" Value="#254349"/></Trigger>
+                      <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Row" Property="Background" Value="#303742"/></Trigger>
+                      <Trigger Property="IsSelected" Value="True"><Setter TargetName="Row" Property="Background" Value="#233044"/><Setter TargetName="Row" Property="BorderBrush" Value="{StaticResource Mint}"/></Trigger>
                     </ControlTemplate.Triggers>
                   </ControlTemplate></Setter.Value></Setter>
                 </Style></ListBox.ItemContainerStyle>
                 <ListBox.ItemTemplate><DataTemplate>
-                  <DockPanel>
-                    <Border Background="#1D3240" DockPanel.Dock="Left" Width="46" Height="41" CornerRadius="7" Margin="0,0,16,0">
-                      <TextBlock Text="{Binding Ext}" FontSize="11" FontFamily="Segoe UI Semibold"
-                        VerticalAlignment="Center" HorizontalAlignment="Center" Foreground="#9EEBD6"/>
+                  <Grid ToolTip="{Binding Folder}">
+                    <Grid.RowDefinitions><RowDefinition/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                    <Border x:Name="Poster" Style="{DynamicResource PosterStyle}" CornerRadius="7" Background="#293445">
+                      <Grid>
+                        <Border Background="#BF101216" CornerRadius="4" Margin="6" Padding="6,2" VerticalAlignment="Top" HorizontalAlignment="Left">
+                          <TextBlock Text="{Binding Badge}" FontSize="11" FontWeight="SemiBold"/>
+                        </Border>
+                        <TextBlock Text="{Binding Heart}" FontSize="20" Margin="6,1" HorizontalAlignment="Right" Foreground="#FFBBAA"/>
+                        <ProgressBar Value="{Binding Percent, Mode=OneWay}" Height="3" BorderThickness="0" Foreground="#A2CEFF" Background="Transparent" VerticalAlignment="Bottom" Margin="4,0"/>
+                      </Grid>
                     </Border>
-                    <TextBlock Text="{Binding History}" DockPanel.Dock="Right" Foreground="#9EEBD6" FontSize="13"
-                               VerticalAlignment="Center" Margin="12,0,0,0"/>
-                    <StackPanel VerticalAlignment="Center">
-                      <TextBlock Text="{Binding Title}" FontSize="15" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
-                      <TextBlock Text="{Binding Folder}" FontSize="12" Foreground="#A2B1C6" TextTrimming="CharacterEllipsis" Margin="0,4,0,0"/>
-                    </StackPanel>
-                  </DockPanel>
+                    <TextBlock Grid.Row="1" Text="{Binding Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" Margin="2,6,0,0"/>
+                    <TextBlock Grid.Row="2" Text="{Binding History}" FontSize="12" Foreground="#A2B1C6" TextTrimming="CharacterEllipsis" Margin="2,2,0,0"/>
+                  </Grid>
                 </DataTemplate></ListBox.ItemTemplate>
               </ListBox>
+              <StackPanel Grid.Row="1" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,4,0,0">
+                <Button x:Name="BackPage" Style="{StaticResource Quiet}" Content="‹  上一页"/>
+                <TextBlock x:Name="PageCount" Style="{StaticResource Small}" Margin="16,0"/>
+                <Button x:Name="NextPage" Style="{StaticResource Quiet}" Content="下一页  ›"/>
+              </StackPanel>
               <StackPanel x:Name="Empty" HorizontalAlignment="Center" VerticalAlignment="Center">
                 <TextBlock x:Name="EmptyHint" Text="片库里还没有影片" FontSize="18" HorizontalAlignment="Center" Margin="0,0,0,15"/>
                 <Button x:Name="LibAdd" Content="添加本地影片" Style="{StaticResource Primary}" HorizontalAlignment="Center"/>
@@ -332,8 +344,14 @@
                 <TextBlock x:Name="ResumeNote" Foreground="{StaticResource Mint}" TextWrapping="Wrap" Margin="0,8,0,16"/>
                 <WrapPanel x:Name="DetailActions">
                   <Button x:Name="PlaySelected" Content="播放" Style="{StaticResource Primary}" Margin="0,0,8,7" MinWidth="96"/>
+                  <Button x:Name="Star" Content="♡  收藏" Margin="0,0,8,7"/>
+                  <Button x:Name="ToggleWatched" Content="标为已看" ToolTip="切换已看标记，保留原来的进度" Margin="0,0,8,7"/>
                   <Button x:Name="PlayStart" Content="从头播放" Margin="0,0,0,7"/>
                 </WrapPanel>
+                <DockPanel x:Name="FolderPolicy" Margin="0,7,0,0">
+                  <TextBlock Text="同目录画质" Style="{StaticResource Small}" Margin="0,0,10,0"/>
+                  <ComboBox x:Name="FolderScene" ToolTip="仅此目录内的视频，单片偏好优先。跟随默认可取消目录规则。"/>
+                </DockPanel>
                 <TextBlock x:Name="FilePath" Margin="0,16,0,0" Style="{StaticResource Small}" Foreground="#8D9DB4"/>
                 <Button x:Name="Forget" Content="从片库中移除" Style="{StaticResource Quiet}" HorizontalAlignment="Left"
                     Margin="0,18,0,0" ToolTip="仅移除本地索引和本片的播放记录，保留原视频文件"/>
@@ -350,6 +368,7 @@
           <Button x:Name="Panel" Content="画质与音轨" DockPanel.Dock="Right" Margin="12,0,0,0" ToolTip="画质、补帧、轨道及实时状态"/>
           <Button x:Name="Playlist" Content="播放列表" DockPanel.Dock="Right" Margin="12,0,0,0" ToolTip="选集 F9 · 管理列表 Shift+F9"/>
           <ComboBox x:Name="Engine" Width="155" DockPanel.Dock="Right" ToolTip="切换播放内核    Alt + 6"/>
+          <ComboBox x:Name="SleepMode" DockPanel.Dock="Right" Width="123" Margin="0,0,12,0" ToolTip="仅关闭播放器，退出后重置。播完关闭优先于连播。"/>
           <TextBlock x:Name="NowTitle" Text="正在播放" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
                      FontSize="17" FontWeight="SemiBold" Margin="1,0,12,0"/>
         </DockPanel>
@@ -364,16 +383,16 @@
               <Button x:Name="OpenHere" Content="选择影片" Style="{StaticResource Primary}" HorizontalAlignment="Center" MinWidth="125"/>
             </StackPanel>
           </Grid>
-          <Border x:Name="Drawer" Grid.Column="1" Width="303" Visibility="Collapsed" Background="#151E2B" BorderBrush="#29364A" BorderThickness="1,0,0,0">
+          <Border x:Name="Drawer" Grid.Column="1" Width="303" Visibility="Collapsed" Background="#1B1D22" BorderBrush="#303239" BorderThickness="1,0,0,0">
             <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
               <StackPanel Margin="18,13,16,20">
                 <DockPanel>
                   <Button x:Name="ClosePanel" DockPanel.Dock="Right" Style="{StaticResource Icon}" Content="&#xE711;" FontSize="13" MinWidth="28" ToolTip="收起"/>
                   <TextBlock Text="画质与音轨" Style="{StaticResource Title}" FontSize="17"/>
                 </DockPanel>
-                <TextBlock x:Name="Actual" Margin="0,7,0,5" TextWrapping="Wrap" Foreground="#9EEBD6" FontSize="13" LineHeight="21"/>
+                <TextBlock x:Name="Actual" Margin="0,7,0,5" TextWrapping="Wrap" Foreground="#B0D6FF" FontSize="13" LineHeight="21"/>
                 <TextBlock x:Name="Details" Style="{StaticResource Small}" LineHeight="21" Text="等待影片"/>
-                <Border Background="#29364A" Height="1" Margin="0,15,0,11"/>
+                <Border Background="#303239" Height="1" Margin="0,15,0,11"/>
                 <TextBlock Text="画质范围" FontWeight="SemiBold" Margin="0,0,0,8"/>
                 <CheckBox x:Name="Custom" Content="只为本片保存"/>
                 <TextBlock x:Name="Scope" Style="{StaticResource Small}" Margin="0,3,0,9"/>
@@ -383,7 +402,7 @@
                   <ComboBox x:Name="Cap" Margin="0,0,4,0" ToolTip="工作分辨率上限"/>
                   <ComboBox x:Name="Manual" Margin="4,0,0,0" ToolTip="可变倍率上限，固定 2× 模型只运行一次"/>
                 </UniformGrid>
-                <CheckBox x:Name="AutoNeural" Content="实拍自动尝试神经增强" ToolTip="仅本片。使用独立窗口，关闭补帧和 HDR 转换后生效。"/>
+                <CheckBox x:Name="AutoNeural" Content="实拍自动选择 DLSS 5" ToolTip="仅本片。使用独立窗口，关闭补帧和 HDR 转换后生效。"/>
                   <CheckBox x:Name="QualityFirst" Content="画质优先 · 30–60fps 稳定时不预先降档"/>
                   <CheckBox x:Name="AllowVsr" Content="自动模式按需使用 RTX VSR"/>
                 <CheckBox x:Name="AllowHdr" Content="SDR 转 RTX HDR"/>
@@ -392,7 +411,7 @@
                 <ComboBox x:Name="Motion" Margin="0,8,0,6"/>
                 <TextBlock x:Name="MotionHint" Style="{StaticResource Small}" Margin="0,0,0,10"/>
                 <Button x:Name="Retry" Content="重新按当前画面适配" Margin="0,3,0,6"/>
-                <Border Background="#29364A" Height="1" Margin="0,11,0,12"/>
+                <Border Background="#303239" Height="1" Margin="0,11,0,12"/>
                 <TextBlock Text="音轨" FontWeight="SemiBold"/>
                 <ComboBox x:Name="Audio" Margin="0,8,0,8"/>
                 <TextBlock Text="字幕" FontWeight="SemiBold"/>
@@ -469,12 +488,19 @@
               </UniformGrid>
               <TextBlock x:Name="PolicyNote" Style="{StaticResource Small}" Margin="0,13,0,8"/>
               <WrapPanel>
-                <CheckBox x:Name="DefaultNeural" Content="实拍自动尝试独立神经增强" ToolTip="仅低帧率 SDR，需要本机 ReShade。会改变画面风格。"/>
+                <CheckBox x:Name="DefaultNeural" Content="实拍自动选择 DLSS 5" ToolTip="低帧率 SDR 实拍，使用独立窗口。需要本机 ReShade 组件，会改变画面风格。"/>
               <CheckBox x:Name="DefaultQualityFirst" Content="画质优先 · 30–60fps 稳定时不预先降档"/>
                   <CheckBox x:Name="DefaultVsr" Content="自动模式按需使用 RTX VSR"/>
                 <CheckBox x:Name="DefaultHdr" Content="SDR 转 RTX HDR"/>
                 <CheckBox x:Name="AutoNext" Content="自动连播下一集"/>
+                <CheckBox x:Name="ChapterSkip" Content="跳过片头片尾" ToolTip="根据 OP、ED、片头、片尾等章节名判断，反斜杠键可切换。"/>
+
               </WrapPanel>
+              <DockPanel Margin="0,10,0,0">
+                <TextBlock Text="本地播放" VerticalAlignment="Center" Margin="0,0,14,0"/>
+                <ComboBox x:Name="BufferMode" Width="160"/>
+                <TextBlock Text="重开视频生效。NVDEC 直解可能增加显存，异常时选原版兼容。" Style="{StaticResource Small}" Margin="12,0,0,0"/>
+              </DockPanel>
               <TextBlock x:Name="DefaultHint" Style="{StaticResource Small}" Margin="0,7,0,12"/>
               <DockPanel>
                 <TextBlock Text="默认补帧" VerticalAlignment="Center" Margin="0,0,14,0"/>
@@ -520,7 +546,7 @@
               <Button x:Name="Guide" Content="使用说明" DockPanel.Dock="Right"/>
               <Button x:Name="License" Content="开源许可" Margin="0,0,10,0" DockPanel.Dock="Right"/>
               <StackPanel>
-                <TextBlock Text="Aurora Player   0.4.3" FontSize="16" FontWeight="SemiBold"/>
+                <TextBlock Text="Aurora Player   0.5.0" FontSize="16" FontWeight="SemiBold"/>
                 <TextBlock Text="片库、播放偏好与缓存均保存在程序旁的 data 目录。" Style="{StaticResource Small}" Margin="0,6,0,0"/>
               </StackPanel>
             </DockPanel>
@@ -535,13 +561,13 @@
     </DockPanel>
     <Grid x:Name="ProbeSlot" Grid.Row="1" Width="72" Height="40" HorizontalAlignment="Left" VerticalAlignment="Top" IsHitTestVisible="False" Visibility="Hidden"/>
     <Grid x:Name="NetworkPane" Visibility="Collapsed" Grid.RowSpan="3" Background="#C4000811">
-      <Border Width="598" Background="#151E2B" CornerRadius="16" Padding="27,21" BorderBrush="#36465C" BorderThickness="1" VerticalAlignment="Center" MaxHeight="{Binding ActualHeight,ElementName=Root}">
+      <Border Width="598" Background="#1B1D22" CornerRadius="16" Padding="27,21" BorderBrush="#36465C" BorderThickness="1" VerticalAlignment="Center" MaxHeight="{Binding ActualHeight,ElementName=Root}">
         <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
           <StackPanel Margin="0,0,7,0">
             <StackPanel.Resources>
               <Style TargetType="PasswordBox">
                 <Setter Property="Background" Value="#0C1523"/><Setter Property="Foreground" Value="#D5E2F2"/>
-                <Setter Property="CaretBrush" Value="#9EEBD6"/><Setter Property="BorderBrush" Value="#36465C"/>
+                <Setter Property="CaretBrush" Value="#B0D6FF"/><Setter Property="BorderBrush" Value="#36465C"/>
                 <Setter Property="MaxLength" Value="65536"/><Setter Property="Padding" Value="10,7"/>
               </Style>
             </StackPanel.Resources>
@@ -562,7 +588,7 @@
                 <TextBlock Text="重开后填相同代号。仅保存摘要和进度。" Style="{StaticResource Small}" Margin="0,3,0,0"/>
               </StackPanel>
             </DockPanel>
-            <Border BorderBrush="#29364A" BorderThickness="0,1,0,0" Margin="0,15,0,11" Padding="0,12,0,0">
+            <Border BorderBrush="#303239" BorderThickness="0,1,0,0" Margin="0,15,0,11" Padding="0,12,0,0">
               <StackPanel>
                 <DockPanel>
                   <Button x:Name="ResolveStream" DockPanel.Dock="Right" Content="解析网页" Padding="11,5" Margin="8,0,0,0" ToolTip="用自备的 yt-dlp 获取公开页面的备选画质和音轨"/>
@@ -572,7 +598,7 @@
                 <ComboBox x:Name="StreamVariants" Visibility="Collapsed" Margin="0,9,0,0"/>
               </StackPanel>
             </Border>
-            <TextBlock x:Name="NetworkNote" Foreground="#9EEBD6" FontSize="13" TextWrapping="Wrap" Margin="0,1,0,12"/>
+            <TextBlock x:Name="NetworkNote" Foreground="#B0D6FF" FontSize="13" TextWrapping="Wrap" Margin="0,1,0,12"/>
             <DockPanel>
               <Button x:Name="StartStream" DockPanel.Dock="Right" Content="开始播放" Style="{StaticResource Primary}" Margin="14,0,0,0"/>
               <ComboBox x:Name="StreamEngine" VerticalAlignment="Center" MinWidth="208" HorizontalAlignment="Left" SelectedIndex="0">
@@ -586,7 +612,7 @@
       </Border>
     </Grid>
     <Grid x:Name="Setup" Visibility="Collapsed" Grid.RowSpan="3" Background="#BF03060D">
-      <Border Background="#151E2B" CornerRadius="16" Padding="30,25" BorderBrush="#36465C" BorderThickness="1" Width="575" VerticalAlignment="Center">
+      <Border Background="#1B1D22" CornerRadius="16" Padding="30,25" BorderBrush="#36465C" BorderThickness="1" Width="575" VerticalAlignment="Center">
         <StackPanel>
           <DockPanel>
             <Button x:Name="CancelSetup" Content="&#xE711;" Style="{StaticResource Icon}" FontSize="14" DockPanel.Dock="Right" ToolTip="返回"/>
@@ -597,7 +623,7 @@
                      TextWrapping="Wrap" LineHeight="23" Foreground="#D5E2F2"/>
           <TextBlock Text="mpv 及内置 FFmpeg 遵循各自的开源许可，详情见随包 NOTICE。可改用官方离线 ZIP，也可自行选择可信的 mpv.exe。" Style="{StaticResource Small}" LineHeight="21" Margin="0,11,0,8"/>
           <TextBox x:Name="SetupUrl" IsReadOnly="True" Background="#0C1523" Foreground="#A2B1C6" Padding="10,8" BorderThickness="0" FontSize="12" TextWrapping="Wrap"/>
-          <ProgressBar x:Name="Progress" Foreground="{StaticResource Mint}" Background="#29364A" BorderThickness="0" Height="5" Margin="0,17,0,10" Maximum="100"/>
+          <ProgressBar x:Name="Progress" Foreground="{StaticResource Mint}" Background="#303239" BorderThickness="0" Height="5" Margin="0,17,0,10" Maximum="100"/>
           <TextBlock x:Name="SetupNote" Style="{StaticResource Small}" Margin="0,0,0,15"/>
           <WrapPanel>
             <Button x:Name="GetMpv" Style="{StaticResource Primary}" Content="下载并校验" Margin="0,0,9,0"/>

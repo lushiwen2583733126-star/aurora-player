@@ -1,10 +1,24 @@
-# Aurora Player 0.4.3
+# Aurora Player 0.5.1
 
-**面向动漫与影视爱好者的智能画质增强播放器。** 基于 mpv，Windows x64 便携版，GPL-3.0-or-later。自动识别片源、显示目标和实际渲染负载，按需选择 ArtCNN、FSRCNNX、RTX VSR 或常规缩放；配合可选神经增强和补帧扩展，在一个播放器中管理本地片库、网络视频、壁纸和播放队列。Tab 实时显示真正生效的算法、输出尺寸及掉帧，而不是只展示预设名称。公开包不包含私人运行库，部分增强需要兼容硬件和自备扩展。
+**面向动漫与影视爱好者的 Windows 便携播放器。** 基于 mpv，GPL-3.0-or-later。自适应画质增强、本地海报片库、猫抓抓流接入、播放队列与可选画质扩展。根据片源、显示目标及实际渲染负载选择 ArtCNN、FSRCNNX、RTX VSR 或常规缩放；Tab 查看实际生效的算法、尺寸、帧率和掉帧情况。
 
-[正式发行页](https://github.com/lushiwen2583733126-star/aurora-player/releases/latest)与[问题反馈](https://github.com/lushiwen2583733126-star/aurora-player/issues)。报告问题时请移除媒体地址、账号、请求头和本机路径。
+[下载最新正式版](https://github.com/lushiwen2583733126-star/aurora-player/releases/latest) · [控制与快捷键](docs/DailyControls.md) · [验收与限制](VALIDATION.md) · [问题反馈](https://github.com/lushiwen2583733126-star/aurora-player/issues)
 
-![Aurora 0.4.3 首页（隔离测试片库）](docs/Aurora-0.4.3-home.jpg)
+公开 ZIP 不捆绑 mpv、私有 NVIDIA/ReShade 扩展、用户片库、凭据或历史数据。第一次启动可在程序内获取经校验的官方 mpv。部分增强依赖兼容硬件及自备运行组件。
+
+![Aurora 界面参考（0.4.3 隔离测试片库）](docs/Aurora-0.4.3-home.jpg)
+
+## 0.5.1 更新
+
+- 本地海报片库、搜索、续播、收藏、已看筛选；播放结束可自动标记已看。「同目录画质」设置影响该层目录，单片自定义优先。
+- 播完关闭、15/30/60/90 分钟定时退出，以及按已有章节名称跳过片头片尾，不猜测无标记片源时长。
+- 设置提供精简缓冲、兼容硬件的 NVDEC 直解及原版兼容。重新打开影片生效；遇到兼容性问题可恢复原版兼容。
+- 动漫/写实自动判断依据画面特征选择既有路线，随包超分着色器未更换。可选独立神经增强需兼容 RTX 环境和自备第三方扩展；并非 NVIDIA 官方认证或随包功能。本机曾记录相应 Feature 18 实际求值，不能据此保证每帧效果。
+- 两段24fps真实无声短片仅验证精简缓冲少量显存节省，没有整体10倍提速或稳定满帧证据。
+
+参考 [MyPlayerGO](https://github.com/WhiteBr1ck/MyPlayerGO) 的海报、已看筛选和播完关闭交互，由 Aurora 自身的 WPF/mpv 实现。未移植远程媒体服务器、云同步或在线刮削功能。
+
+## 历史版本
 
 ## 0.4.3 更新
 
@@ -37,7 +51,7 @@
 
 1. 在 Windows 10 22H2 或 Windows 11 x64、.NET Framework 4.8+ 下，将便携 ZIP 完整解压到可写文件夹。核对 SHA-256 后双击 Aurora.exe。程序没有代码签名。
 2. 公开版点「获取播放内核」，确认下载 [mpv 0.42.0 官方 x64 full ZIP](https://github.com/mpv-player/mpv/releases/download/v0.42.0/mpv-v0.42.0-x86_64-w64-mingw32-full.zip)。也可导入同一离线 ZIP。程序校验压缩包和 mpv.exe，只提取播放器。另可绑定可信且无注入插件的 mpv.exe。无需安装 Python。
-3. 本机完整候选已含用户本机的运行库，只供本人使用。**请勿分享运行过的目录或含 runtime、data 的副本。**
+3. 可在设置中按需导入受支持的自备扩展。**请勿分享运行过的目录或含 runtime、data 的副本。**
 4. 拖入本地文件或目录，或按 Ctrl+O。片库支持搜索、续播、同目录连播及外挂音轨和字幕。壁纸可多选，每 30 秒轮播。
 
 ## 网络视频和猫抓

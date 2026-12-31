@@ -317,7 +317,11 @@ namespace Aurora
                         // Probe the duration first on a fresh capture. An expired alias must never
                         // seek past EOF or jump into another video before the stream has been identified.
                         double start=film.Network!=null && !same ? 0 : snap.Position;
-                        await newSession.Start(film.Path,target,start,snap.Speed,snap.Volume,snap.Mute,separate && (preserveFull || neuralFull) ? new[]{"--fullscreen=yes"} : null,film.Network,neuralPercent);
+                        await newSession.Start(film.Path,target,start,snap.Speed,snap.Volume,snap.Mute,separate && (preserveFull || neuralFull) ? new[]{"--fullscreen=yes"} : null,film.Network,neuralPercent,
+                            state.BufferMode!=2 && film.Network==null && wanted.Motion==0 &&
+                            (engine==Engine.Neural || engine==Engine.Aurora && candidate=="vulkan" && info.RtxCandidate),
+                            state.BufferMode==1 && film.Network==null && wanted.Motion==0 && engine==Engine.Aurora &&
+                            candidate=="vulkan" && info.RtxCandidate);
                         var picture=await newSession.Picture(start, engine==Engine.Neural ? 26 : 14);
                         if (film.Network!=null)
                         {
@@ -522,8 +526,8 @@ namespace Aurora
                     if (Busy || Session!=m) return;
                 }
                 if(m.Engine!=Engine.Neural && !neuralBlocked && preferences.NeuralMode>0 && !s.Interrupted &&
-                    s.Raw.Yes("seekable") && Info.RtxCandidate && PrivateImport.NeuralReady &&
-                    NeuralPolicy.Wants(preferences,s.Input,d,limits) && (preferences.NeuralMode==2 || NeuralPolicy.Enabled()))
+                    s.Raw.Yes("seekable") && Info.RtxCandidate && NeuralPolicy.Wants(preferences,s.Input,d,limits) &&
+                    PrivateImport.NeuralReady && (preferences.NeuralMode==2 || NeuralPolicy.Enabled()))
                 {
                     neuralBlocked=true;
                     if(await Open(Current,Engine.Neural,Info,"d3d11",true,true))return;
@@ -692,4 +696,3 @@ namespace Aurora
         }
     }
 }
-

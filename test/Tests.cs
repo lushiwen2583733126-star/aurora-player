@@ -12,8 +12,65 @@ namespace Aurora
             if (!condition) throw new Exception(test);
             checks++;
         }
+        static void LibraryAndRouting()
+        {
+            var first=new Film{Path="alpha.mp4",Favorite=true,Viewed=3};
+            var last=new Film{Path="beta.mp4",Position=7,Duration=15};
+            var films=new[]{first,last};
+            Assert(Shell.Query(films,0,0,"").First()==last,"reverse import order");
+            Assert(Shell.Query(films,1,1,"").Single()==last,"resume filter");
+            Assert(Shell.Query(films,2,0,"ALP").Single()==first,"favorite search");
+            Assert(Json.Decode<Film>(Json.Encode(first)).Favorite,"favorite persists");
+            last.Watched=true;
+            Assert(Shell.Query(films,3,0,"").Single()==last && last.Resume()==7,"watch filter retains progress");
+            Assert(Json.Decode<Film>(Json.Encode(last)).Watched,"watch state persists");
+            var lib=new Library();
+            var a=new Film{Path=@"D:\Series\Episode1.mp4"};
+            var b=new Film{Path=@"D:\series\Episode2.mkv"};
+            var c=new Film{Path=@"D:\Series\Bonus\Extras.mp4"};
+            lib.DirectoryScenes[Library.FolderKey(a)]=Scene.Anime;
+            Assert(lib.For(b).Scene==Scene.Anime && lib.For(c).Scene==Scene.Auto,"folder scope");
+            Assert(Json.Decode<Library>(Json.Encode(lib)).For(a).Scene==Scene.Anime,"folder scene persists");
+            b.Custom=new Preferences{Scene=Scene.Classic};
+            Assert(lib.For(b).Scene==Scene.Classic && lib.Defaults.Scene==Scene.Auto,"custom overrides folder");
+            Assert(Shell.SleepDeadline(1,15)==0 && Shell.SleepDeadline(0,15)==0,"EOF and off do not set timer");
+            Assert(Shell.SleepDeadline(2,12)==912 && Shell.SleepDeadline(5,12)==5412,"timer offset");
+            Assert(Mpv.Decoder(Engine.Neural,"d3d11",true)=="nvdec-copy","neural must use backed surfaces");
+            Assert(Mpv.Decoder(Engine.Aurora,"vulkan",false)=="d3d11va-copy","normal Vulkan copy decoder");
+            Assert(Mpv.Decoder(Engine.Aurora,"vulkan",true)=="nvdec,d3d11va-copy","optional direct with fallback");
+            var pref=new Preferences{NeuralMode=1};
+            var screen=new Surface{ViewW=1920,ViewH=1080,Width=1920,Height=1080};
+            var video=new Source{Ready=true,Fps=24,Width=960,Height=540};
+            Func<bool> wants=()=>NeuralPolicy.Wants(pref,video,screen,new Limits());
+            Assert(!wants(),"unknown stays standard");
+            video.Kind=PictureKind.Lines;Assert(!wants(),"line art stays standard");
+            video.Kind=PictureKind.Natural;Assert(wants(),"natural SDR eligible");
+            video.Hdr=true;Assert(!wants(),"HDR stays standard");
+            video.Hdr=false;video.Fps=60;Assert(!wants(),"high fps stays standard");
+            video.Fps=24;pref.Scene=Scene.Film;pref.ManualShader=4;Assert(!wants(),"manual shader wins");
+            var codec=Json.New();
+            long sequence=995;
+            var wire=Mpv.SampleRequest(ref sequence);
+            long baseline=995;
+            var original=String.Concat(PlaybackSample.Keys.Select(k=>codec.Serialize(new {command=new object[]{"get_property",k},request_id=++baseline})+"\n"));
+            Assert(wire==original && sequence==baseline,"mpv batch and sequence identical");
+            if(Environment.GetEnvironmentVariable("AURORA_BENCH")=="1"){
+                var timer=System.Diagnostics.Stopwatch.StartNew();
+                for(int i=0;i<1000;i++){
+                    var text=new System.Text.StringBuilder();
+                    foreach(var cmd in Mpv.SampleCommands)
+                        text.Append(codec.Serialize(new {command=cmd,request_id=++baseline})).Append('\n');
+                    GC.KeepAlive(text.ToString());
+                }
+                var old=timer.Elapsed.TotalMilliseconds;
+                timer.Restart();
+                for(int i=0;i<1000;i++)GC.KeepAlive(Mpv.SampleRequest(ref sequence));
+                Console.WriteLine("1000 sample batches ms {0:F2} -> {1:F2}",old,timer.Elapsed.TotalMilliseconds);
+            }
+        }
         static void Main()
         {
+            LibraryAndRouting();
             var d=new Surface {Width=3840,Height=2160,Hz=160,Dpi=192};
             var p=new Preferences{QualityFirst=false};
             var f=new Features{Gpu=true,Vsr=true,Vulkan=true,Vfg=true};

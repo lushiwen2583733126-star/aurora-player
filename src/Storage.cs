@@ -165,6 +165,8 @@ namespace Aurora
         public string Path { get; set; }
         public double Position { get; set; }
         public double Duration { get; set; }
+        public bool Watched { get; set; }
+        public bool Favorite { get; set; }
         public long Viewed { get; set; }
         public int W { get; set; }
         public int H { get; set; }
@@ -198,10 +200,12 @@ namespace Aurora
     {
         public List<Film> Films { get; set; }
         public Preferences Defaults { get; set; }
+        public Dictionary<string,Scene> DirectoryScenes { get; set; }
         public List<string> Walls { get; set; }
         public int Wall { get; set; }
         public bool Rotate { get; set; }
         public bool Mute { get; set; }
+        public int BufferMode { get; set; }
         public bool AutoNext { get; set; }
         public bool SkipChapters { get; set; }
         public double Volume { get; set; }
@@ -216,6 +220,7 @@ namespace Aurora
         {
             Films = new List<Film>();
             Defaults = new Preferences();
+            DirectoryScenes=new Dictionary<string,Scene>();
             Walls = new List<string>();
             Volume = 60; Speed = 1;
             WindowW = 1190; WindowH = 770;
@@ -225,7 +230,28 @@ namespace Aurora
         {
             return Films.FirstOrDefault(f => String.Equals(path, f.Path, StringComparison.OrdinalIgnoreCase));
         }
-        public Preferences For(Film film) { return film != null && film.Custom != null ? film.Custom : Defaults; }
+        internal static string FolderKey(Film f)
+        {
+            if(f==null || f.Network!=null || String.IsNullOrEmpty(f.Path) || !Path.IsPathRooted(f.Path))return null;
+            return (Path.GetDirectoryName(f.Path)??"").ToUpperInvariant();
+        }
+        internal int FolderChoice(Film film)
+        {
+            if(DirectoryScenes==null || DirectoryScenes.Count==0)return 0;
+            Scene scene;
+            var key=FolderKey(film);
+            return !String.IsNullOrEmpty(key) && DirectoryScenes.TryGetValue(key,out scene) &&
+                Enum.IsDefined(typeof(Scene),scene) ? 1+(int)scene : 0;
+        }
+        public Preferences For(Film film)
+        {
+            if(film!=null && film.Custom!=null)return film.Custom;
+            int i=FolderChoice(film);
+            if(i==0)return Defaults;
+            var p=Defaults.Copy();
+            p.Scene=(Scene)(i-1);p.ManualShader=0;
+            return p;
+        }
         public static Library Load(string file, out string note)
         {
             note = "";
@@ -238,6 +264,8 @@ namespace Aurora
                     if (state == null || state.Films == null || state.Defaults == null || state.Walls == null)
                         throw new InvalidDataException("配置结构不完整");
                     state.Defaults.Normalize();
+                    if(state.BufferMode<0 || state.BufferMode>2)state.BufferMode=0;
+                    if(state.DirectoryScenes==null)state.DirectoryScenes=new Dictionary<string,Scene>();
                     state.Films = state.Films.Where(f => f != null && Files.Video(f.Path)).ToList();
                     foreach (var f in state.Films)
                     {
@@ -272,4 +300,3 @@ namespace Aurora
         }
     }
 }
-

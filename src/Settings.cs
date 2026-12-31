@@ -43,7 +43,7 @@ namespace Aurora
             {
                 Film film=Player.Current;
                 if (film==null) return State.Defaults;
-                return film.Custom ?? (film.Custom=State.Defaults.Copy());
+                return film.Custom ?? (film.Custom=State.For(film).Copy());
             }
         }
         void Options(string name,IEnumerable<string> items,Action<int> handler)
@@ -75,9 +75,18 @@ namespace Aurora
             ToggleOption("AutoNeural",on=>{EditOptions.NeuralMode=on?1:0;Player.RetryNeural();Changed(false);});
             ToggleOption("Custom",on=>{
                 if(Player.Current==null)return;
-                Player.Current.Custom=on?State.Defaults.Copy():null;
+                Player.Current.Custom=on?State.For(Player.Current).Copy():null;
                 Changed(false);
             });
+            Options("BufferMode",new[]{"精简缓冲","NVDEC 直解","原版兼容"},i=>{State.BufferMode=i;Dirty();Report("解码设置将在下次打开影片时生效");});
+            System.Windows.RoutedEventHandler skipChanged=async (s,e)=>{
+                bool enabled=Box("ChapterSkip").IsChecked==true;
+                if(uiSync || State.SkipChapters==enabled)return;
+                State.SkipChapters=enabled;Dirty();
+                if(Player.Running)await Safe(()=>Player.Send("script-message-to","daily","aurora-skip",State.SkipChapters?"yes":"no"));
+            };
+            Box("ChapterSkip").Checked+=skipChanged;
+            Box("ChapterSkip").Unchecked+=skipChanged;
             ToggleOption("AutoNext",on=>{ State.AutoNext=on; Dirty(); });
             Options("Preset",SceneNames,i=>{ EditOptions.ManualShader=0; EditOptions.Scene=(Scene)i; Changed(false); });
             Options("Engine",Engines,async i=>await Safe(()=>SelectEngine((Engine)i)));
@@ -193,9 +202,11 @@ namespace Aurora
                 Box("Custom").Content=online?"仅当前网络会话":"只为本片保存";
                 Box("Custom").IsEnabled=Player.Current!=null && !online && Player.Engine!=Engine.Neural;
                 Box("Custom").IsChecked=custom;
+                Box("ChapterSkip").IsChecked=State.SkipChapters;
+                Combo("BufferMode").SelectedIndex=State.BufferMode;
                 Box("AutoNext").IsChecked=State.AutoNext;
                 Box("Rotate").IsChecked=State.Rotate;
-                Text("Scope").Text=online?"画质调整不改变默认设置，网络地址不记入片库。":custom?"仅当前影片。关闭开关可恢复全局默认。":"跟随默认。这里的修改会自动只为本片保存。";
+                Text("Scope").Text=online?"画质调整不改变默认设置，网络地址不记入片库。":custom?"仅当前影片。关闭开关可恢复全局默认。":State.FolderChoice(Player.Current)>0?"场景跟随目录。这里的修改只为本片保存。":"跟随默认。这里的修改会自动只为本片保存。";
                 Combo("Preset").ToolTip=Text("Scope").Text;
                 Btn("QuickMotion").IsEnabled=Combo("Motion").IsEnabled && Profile!=null && Profile.Motion;
                 Btn("QuickMotion").ToolTip=Text("MotionHint").Text;
@@ -218,8 +229,8 @@ namespace Aurora
                     "D3D11 "+(Profile.D3D?"通过":"不可用")+"   ·   Vulkan "+(Profile.Vulkan?"通过":"不可用")+
                     "   ·   VSR 滤镜 "+(Profile.VpFilter?"支持":"未发现")+"   ·   VapourSynth 接口 "+(Profile.VS?"支持":"未发现")+
                     "\n"+Profile.RtxStatus+(Profile.Vsr?"   ·   RGB 平均差 "+Profile.MeanDiff.ToString("0.00")+" / 255":"");
-                Text("Badge").Text=monitor==null?"Aurora  0.4.3":monitor.Width+" × "+monitor.Height+
-                    (monitor.Hz>0?"   ·   "+monitor.Hz.ToString("0.##")+" Hz":"")+"    /    "+(Profile==null?"Aurora  0.4.3":Profile.Version);
+                Text("Badge").Text=monitor==null?"Aurora  0.5.1":monitor.Width+" × "+monitor.Height+
+                    (monitor.Hz>0?"   ·   "+monitor.Hz.ToString("0.##")+" Hz":"")+"    /    "+(Profile==null?"Aurora  0.5.1":Profile.Version);
                 Find<System.Windows.Shapes.Ellipse>("Signal").Fill=Profile==null?Color("#FFCE85"):Mint;
             }
             finally { uiSync=false; }
@@ -386,4 +397,3 @@ namespace Aurora
         }
     }
 }
-

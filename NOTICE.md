@@ -1,4 +1,4 @@
-# Aurora 0.4.0-rc2 组件与许可
+# Aurora Player 组件与许可
 
 本版新代码及原创图标、壁纸按 GPL-3.0-or-later 提供，见 LICENSE。此前 0.2 的 MIT 代码仍按 legacy/0.2/LICENSE 授权。公开仓库 https://github.com/lushiwen2583733126-star/aurora-player 。发布二进制时请一并提供同版本完整源码、构建脚本及本文件。公开包不捆绑 mpv、FFmpeg、Python、NVIDIA SDK 或 ReShade。
 
