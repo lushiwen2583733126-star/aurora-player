@@ -6,7 +6,7 @@
 
 公开 ZIP 不捆绑 mpv、私有 NVIDIA/ReShade 扩展、用户片库、凭据或历史数据。第一次启动可在程序内获取经校验的官方 mpv。部分增强依赖兼容硬件及自备运行组件。
 
-![Aurora 界面参考（0.4.3 隔离测试片库）](docs/Aurora-0.4.3-home.jpg)
+![Aurora 0.5.2 首页（隔离演示片库）](https://raw.githubusercontent.com/lushiwen2583733126-star/aurora-player/main/docs/Aurora-0.5.2-home.jpg)
 
 ## 0.5.2 更新
 
