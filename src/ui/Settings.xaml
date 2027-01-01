@@ -1,0 +1,581 @@
+<Grid x:Name="SettingsPage" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Visibility="Collapsed" Margin="26,4,0,0">
+  <!--
+    Settings: a section list on the left and one section on the right. Every group is a
+    Section label above a Card whose rows read icon disc, title, note and a control on the
+    right. Local styles have no storyboards, so they need no reduced-motion variant.
+  -->
+  <Grid.Resources>
+    <Style x:Key="SetNavItem" TargetType="Button">
+      <Setter Property="Foreground" Value="{DynamicResource Ink.2}"/>
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="FontSize" Value="14"/><Setter Property="FontWeight" Value="Normal"/>
+      <Setter Property="Height" Value="40"/><Setter Property="Padding" Value="12,0"/>
+      <Setter Property="Margin" Value="0,0,0,2"/><Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+      <Setter Property="SnapsToDevicePixels" Value="True"/>
+      <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRound}"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Grid Background="Transparent">
+              <Border x:Name="Plate" CornerRadius="11" Background="{TemplateBinding Background}" BorderThickness="1" BorderBrush="Transparent"/>
+              <ContentPresenter Margin="{TemplateBinding Padding}" RecognizesAccessKey="False" VerticalAlignment="Center"
+                                HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"/>
+            </Grid>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="Plate" Property="Background" Value="{DynamicResource Row.Hover}"/>
+                <Setter Property="Foreground" Value="{DynamicResource Ink.1}"/>
+              </Trigger>
+              <Trigger Property="IsPressed" Value="True">
+                <Setter TargetName="Plate" Property="Background" Value="{DynamicResource Row.Active}"/>
+              </Trigger>
+              <Trigger Property="Tag" Value="on">
+                <Setter TargetName="Plate" Property="Background" Value="{DynamicResource Nav.On}"/>
+                <Setter TargetName="Plate" Property="BorderBrush" Value="{DynamicResource Line}"/>
+                <Setter TargetName="Plate" Property="Effect">
+                  <Setter.Value><DropShadowEffect BlurRadius="10" ShadowDepth="1" Direction="270" Opacity=".10" Color="#000000"/></Setter.Value>
+                </Setter>
+                <Setter Property="Foreground" Value="{DynamicResource Ink.1}"/>
+                <Setter Property="FontWeight" Value="SemiBold"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style x:Key="SetNavGlyph" TargetType="TextBlock">
+      <Setter Property="FontFamily" Value="{StaticResource IconFont}"/>
+      <Setter Property="FontSize" Value="16"/><Setter Property="FontWeight" Value="Normal"/>
+      <Setter Property="Width" Value="20"/><Setter Property="Margin" Value="0,0,12,0"/>
+      <Setter Property="TextAlignment" Value="Center"/><Setter Property="VerticalAlignment" Value="Center"/>
+      <Style.Triggers>
+        <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource AncestorType=Button}}" Value="on">
+          <Setter Property="Foreground" Value="{DynamicResource Accent.Ink}"/>
+        </DataTrigger>
+      </Style.Triggers>
+    </Style>
+    <Style x:Key="SetGroup" TargetType="TextBlock" BasedOn="{StaticResource Section}">
+      <Setter Property="Margin" Value="4,24,0,8"/>
+    </Style>
+    <Style x:Key="SetIntro" TargetType="TextBlock">
+      <Setter Property="FontSize" Value="12"/><Setter Property="Foreground" Value="{DynamicResource Ink.3}"/>
+      <Setter Property="TextWrapping" Value="Wrap"/><Setter Property="Margin" Value="4,-2,0,10"/>
+    </Style>
+    <Style x:Key="SetRows" TargetType="Border" BasedOn="{StaticResource Card}">
+      <Setter Property="Padding" Value="0"/>
+    </Style>
+    <Style x:Key="SetRow" TargetType="DockPanel">
+      <Setter Property="Margin" Value="16,12"/><Setter Property="MinHeight" Value="34"/>
+    </Style>
+    <Style x:Key="SetDisc" TargetType="Border">
+      <Setter Property="Width" Value="32"/><Setter Property="Height" Value="32"/>
+      <Setter Property="CornerRadius" Value="16"/><Setter Property="Background" Value="{DynamicResource Ctl.Base}"/>
+      <Setter Property="Margin" Value="0,0,14,0"/><Setter Property="VerticalAlignment" Value="Center"/>
+      <Setter Property="DockPanel.Dock" Value="Left"/>
+    </Style>
+    <Style x:Key="SetGlyph" TargetType="TextBlock">
+      <Setter Property="FontFamily" Value="{StaticResource IconFont}"/>
+      <Setter Property="FontSize" Value="15"/><Setter Property="FontWeight" Value="Normal"/>
+      <Setter Property="Foreground" Value="{DynamicResource Ink.2}"/>
+      <Setter Property="HorizontalAlignment" Value="Center"/><Setter Property="VerticalAlignment" Value="Center"/>
+    </Style>
+    <Style x:Key="SetTitle" TargetType="TextBlock">
+      <Setter Property="FontSize" Value="14"/><Setter Property="FontWeight" Value="Medium"/>
+      <Setter Property="Foreground" Value="{DynamicResource Ink.1}"/><Setter Property="TextWrapping" Value="Wrap"/>
+    </Style>
+    <Style x:Key="SetNote" TargetType="TextBlock">
+      <Setter Property="FontSize" Value="12"/><Setter Property="Foreground" Value="{DynamicResource Ink.3}"/>
+      <Setter Property="TextWrapping" Value="Wrap"/><Setter Property="Margin" Value="0,3,0,0"/>
+      <Setter Property="LineHeight" Value="18"/>
+    </Style>
+    <Style x:Key="SetField" TargetType="Border">
+      <Setter Property="CornerRadius" Value="10"/><Setter Property="Background" Value="{DynamicResource Field.Bg}"/>
+      <Setter Property="BorderBrush" Value="Transparent"/><Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="SnapsToDevicePixels" Value="True"/>
+      <Style.Triggers>
+        <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="{DynamicResource Field.Hover}"/></Trigger>
+        <Trigger Property="IsKeyboardFocusWithin" Value="True">
+          <Setter Property="Background" Value="{DynamicResource Field.Focus}"/>
+          <Setter Property="BorderBrush" Value="{DynamicResource Accent.Ring}"/>
+        </Trigger>
+      </Style.Triggers>
+    </Style>
+    <!-- Accent swatches are built in SettingsPage.cs; Background is the swatch colour, Tag="on" marks the accent in use. -->
+    <Style x:Key="SetSwatch" TargetType="Button">
+      <Setter Property="Width" Value="34"/><Setter Property="Height" Value="34"/>
+      <Setter Property="Margin" Value="0,0,10,10"/><Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Background" Value="{DynamicResource Ctl.Base}"/>
+      <Setter Property="Foreground" Value="{DynamicResource Accent.Fg}"/>
+      <Setter Property="FocusVisualStyle" Value="{StaticResource FocusPill}"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Grid x:Name="Shell" Background="Transparent" RenderTransformOrigin=".5,.5">
+              <Ellipse x:Name="Ring" Stroke="{TemplateBinding Background}" StrokeThickness="2" Visibility="Hidden"/>
+              <Ellipse x:Name="Disc" Fill="{TemplateBinding Background}"/>
+              <Ellipse x:Name="Edge" Stroke="{DynamicResource Line}" StrokeThickness="1"/>
+              <TextBlock x:Name="Check" Text="&#xE73E;" FontFamily="{StaticResource IconFont}" FontSize="13" FontWeight="Normal"
+                         Foreground="{TemplateBinding Foreground}" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Hidden"/>
+            </Grid>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="Shell" Property="RenderTransform"><Setter.Value><ScaleTransform ScaleX="1.08" ScaleY="1.08"/></Setter.Value></Setter>
+              </Trigger>
+              <Trigger Property="Tag" Value="on">
+                <Setter TargetName="Ring" Property="Visibility" Value="Visible"/>
+                <Setter TargetName="Disc" Property="Margin" Value="4"/>
+                <Setter TargetName="Edge" Property="Visibility" Value="Hidden"/>
+                <Setter TargetName="Check" Property="Visibility" Value="Visible"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style x:Key="SetSwatchCustom" TargetType="Button" BasedOn="{StaticResource SetSwatch}">
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Grid x:Name="Shell" Background="Transparent" RenderTransformOrigin=".5,.5">
+              <Ellipse x:Name="Ring" Stroke="{TemplateBinding Background}" StrokeThickness="2" Visibility="Hidden"/>
+              <Ellipse x:Name="Disc" Fill="{TemplateBinding Background}"/>
+              <Ellipse x:Name="Dash" Stroke="{DynamicResource Ink.4}" StrokeThickness="1.5" StrokeDashArray="2 2"/>
+              <TextBlock x:Name="Plus" Text="&#xE710;" FontFamily="{StaticResource IconFont}" FontSize="12" FontWeight="Normal"
+                         Foreground="{DynamicResource Ink.2}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+              <TextBlock x:Name="Check" Text="&#xE73E;" FontFamily="{StaticResource IconFont}" FontSize="13" FontWeight="Normal"
+                         Foreground="{TemplateBinding Foreground}" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Hidden"/>
+            </Grid>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="Shell" Property="RenderTransform"><Setter.Value><ScaleTransform ScaleX="1.08" ScaleY="1.08"/></Setter.Value></Setter>
+              </Trigger>
+              <Trigger Property="Tag" Value="on">
+                <Setter TargetName="Ring" Property="Visibility" Value="Visible"/>
+                <Setter TargetName="Disc" Property="Margin" Value="4"/>
+                <Setter TargetName="Dash" Property="Visibility" Value="Hidden"/>
+                <Setter TargetName="Plus" Property="Visibility" Value="Hidden"/>
+                <Setter TargetName="Check" Property="Visibility" Value="Visible"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+  </Grid.Resources>
+  <Grid.ColumnDefinitions><ColumnDefinition Width="200"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+
+  <!-- Its Tag follows the palette, so SettingsPage.cs repaints the swatches after any theme or accent change. -->
+  <Border x:Name="SetPaletteProbe" Visibility="Collapsed" Tag="{DynamicResource Accent}"/>
+
+  <StackPanel Margin="0,2,0,0">
+    <Button x:Name="SetNavLook" Style="{StaticResource SetNavItem}">
+      <DockPanel><TextBlock Text="&#xE790;" Style="{StaticResource SetNavGlyph}"/><TextBlock Text="外观" VerticalAlignment="Center"/></DockPanel>
+    </Button>
+    <Button x:Name="SetNavPlay" Style="{StaticResource SetNavItem}">
+      <DockPanel><TextBlock Text="&#xE768;" Style="{StaticResource SetNavGlyph}"/><TextBlock Text="播放" VerticalAlignment="Center"/></DockPanel>
+    </Button>
+    <Button x:Name="SetNavQuality" Style="{StaticResource SetNavItem}">
+      <DockPanel><TextBlock Text="&#xE9E9;" Style="{StaticResource SetNavGlyph}"/><TextBlock Text="画质" VerticalAlignment="Center"/></DockPanel>
+    </Button>
+    <Button x:Name="SetNavEngine" Style="{StaticResource SetNavItem}">
+      <DockPanel><TextBlock Text="&#xE950;" Style="{StaticResource SetNavGlyph}"/><TextBlock Text="内核与设备" VerticalAlignment="Center"/></DockPanel>
+    </Button>
+    <Button x:Name="SetNavWall" Style="{StaticResource SetNavItem}">
+      <DockPanel><TextBlock Text="&#xE8B9;" Style="{StaticResource SetNavGlyph}"/><TextBlock Text="壁纸" VerticalAlignment="Center"/></DockPanel>
+    </Button>
+    <Button x:Name="SetNavAbout" Style="{StaticResource SetNavItem}">
+      <DockPanel><TextBlock Text="&#xE946;" Style="{StaticResource SetNavGlyph}"/><TextBlock Text="关于" VerticalAlignment="Center"/></DockPanel>
+    </Button>
+  </StackPanel>
+
+  <ScrollViewer x:Name="SetScroll" Grid.Column="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+    <Grid Margin="28,0,26,28">
+      <Grid.ColumnDefinitions><ColumnDefinition Width="*" MaxWidth="900"/></Grid.ColumnDefinitions>
+
+      <!-- 外观 -->
+      <StackPanel x:Name="SetLook">
+        <TextBlock Text="主题" Style="{StaticResource SetGroup}" Margin="4,0,0,8"/>
+        <Border Style="{StaticResource SetRows}">
+          <DockPanel Style="{StaticResource SetRow}">
+            <Border Style="{DynamicResource SegBox}" DockPanel.Dock="Right" Margin="16,0,0,0">
+              <StackPanel Orientation="Horizontal">
+                <Button x:Name="SetThemeDark" Style="{DynamicResource Seg}" Content="深色"/>
+                <Button x:Name="SetThemeLight" Style="{DynamicResource Seg}" Content="浅色"/>
+                <Button x:Name="SetThemeSystem" Style="{DynamicResource Seg}" Content="跟随系统"/>
+              </StackPanel>
+            </Border>
+            <Border Style="{StaticResource SetDisc}"><TextBlock Text="&#xE793;" Style="{StaticResource SetGlyph}"/></Border>
+            <StackPanel VerticalAlignment="Center">
+              <TextBlock Text="外观模式" Style="{StaticResource SetTitle}"/>
+              <TextBlock Text="深色、浅色，或跟随 Windows 的应用模式" Style="{StaticResource SetNote}"/>
+            </StackPanel>
+          </DockPanel>
+        </Border>
+
+        <TextBlock Text="强调色" Style="{StaticResource SetGroup}"/>
+        <Border Style="{DynamicResource Card}" Padding="16,14,16,16">
+          <StackPanel>
+            <TextBlock Text="用于按钮、选中状态、进度条与开关。" Style="{StaticResource SetNote}" Margin="0,0,0,12"/>
+            <WrapPanel x:Name="SetSwatches" Margin="0,0,-10,-10"/>
+            <StackPanel Orientation="Horizontal" Margin="0,14,0,0">
+              <Border Style="{StaticResource SetField}" Width="152" Height="34">
+                <DockPanel Margin="12,0,8,0">
+                  <TextBlock Text="HEX" FontSize="12" Foreground="{DynamicResource Ink.3}" VerticalAlignment="Center" Margin="0,0,8,1"/>
+                  <TextBox x:Name="SetHex" Style="{DynamicResource BareText}" FontFamily="{StaticResource MonoFont}" FontSize="13"
+                           MaxLength="7" AutomationProperties.Name="自定义强调色" ToolTip="输入 6 位十六进制颜色，按 Enter 应用"/>
+                </DockPanel>
+              </Border>
+              <TextBlock x:Name="SetAccentNow" Style="{DynamicResource Caption}" Margin="12,0,0,0"/>
+            </StackPanel>
+          </StackPanel>
+        </Border>
+
+        <TextBlock Text="界面" Style="{StaticResource SetGroup}"/>
+        <Border Style="{StaticResource SetRows}">
+          <DockPanel Style="{StaticResource SetRow}">
+            <Border Style="{DynamicResource SegBox}" DockPanel.Dock="Right" Margin="16,0,0,0">
+              <StackPanel Orientation="Horizontal">
+                <Button x:Name="SetMotionFull" Style="{DynamicResource Seg}" Content="完整"/>
+                <Button x:Name="SetMotionReduced" Style="{DynamicResource Seg}" Content="减弱"/>
+              </StackPanel>
+            </Border>
+            <Border Style="{StaticResource SetDisc}"><TextBlock Text="&#xE9D9;" Style="{StaticResource SetGlyph}"/></Border>
+            <StackPanel VerticalAlignment="Center">
+              <TextBlock Text="界面动效" Style="{StaticResource SetTitle}"/>
+              <TextBlock Text="减弱后不再播放页面切换的淡入，悬停与开关立即变化" Style="{StaticResource SetNote}"/>
+            </StackPanel>
+          </DockPanel>
+        </Border>
+      </StackPanel>
+
+      <!-- 播放 -->
+      <StackPanel x:Name="SetPlay" Visibility="Collapsed">
+        <TextBlock Text="连续播放" Style="{StaticResource SetGroup}" Margin="4,0,0,8"/>
+        <Border Style="{StaticResource SetRows}">
+          <StackPanel>
+            <CheckBox x:Name="AutoNext" Margin="16,12">
+              <DockPanel>
+                <Border Style="{StaticResource SetDisc}"><TextBlock Text="&#xE893;" Style="{StaticResource SetGlyph}"/></Border>
+                <StackPanel VerticalAlignment="Center">
+                  <TextBlock Text="自动连播下一集" Style="{StaticResource SetTitle}"/>
+                  <TextBlock Text="播放结束后继续播放列表或同目录中的下一集" Style="{StaticResource SetNote}"/>
+                </StackPanel>
+              </DockPanel>
+            </CheckBox>
+            <Border Style="{DynamicResource Rule}"/>
+            <CheckBox x:Name="ChapterSkip" Margin="16,12">
+              <DockPanel>
+                <Border Style="{StaticResource SetDisc}"><TextBlock Text="&#xEB9D;" Style="{StaticResource SetGlyph}"/></Border>
+                <StackPanel VerticalAlignment="Center">
+                  <TextBlock Text="跳过片头片尾" Style="{StaticResource SetTitle}"/>
+                  <TextBlock Text="根据 OP、ED、片头、片尾等章节名判断，未标记的片源不会猜测。反斜杠键可切换。" Style="{StaticResource SetNote}"/>
+                </StackPanel>
+              </DockPanel>
+            </CheckBox>
+          </StackPanel>
+        </Border>
+
+        <TextBlock Text="解码" Style="{StaticResource SetGroup}"/>
+        <Border Style="{StaticResource SetRows}">
+          <DockPanel Style="{StaticResource SetRow}">
+            <ComboBox x:Name="BufferMode" DockPanel.Dock="Right" Width="176" Margin="16,0,0,0"/>
+            <Border Style="{StaticResource SetDisc}"><TextBlock Text="&#xE9F5;" Style="{StaticResource SetGlyph}"/></Border>
+            <StackPanel VerticalAlignment="Center">
+              <TextBlock Text="本地播放" Style="{StaticResource SetTitle}"/>
+              <TextBlock Text="重开视频生效。NVDEC 直解可能增加显存，异常时选原版兼容。" Style="{StaticResource SetNote}"/>
+            </StackPanel>
+          </DockPanel>
+        </Border>
+
+        <TextBlock Text="补帧" Style="{StaticResource SetGroup}"/>
+        <Border Style="{StaticResource SetRows}">
+          <DockPanel Style="{StaticResource SetRow}">
+            <ComboBox x:Name="DefaultMotion" DockPanel.Dock="Right" Width="176" Margin="16,0,0,0"/>
+            <Border Style="{StaticResource SetDisc}"><TextBlock Text="&#xEC4A;" Style="{StaticResource SetGlyph}"/></Border>
+            <StackPanel VerticalAlignment="Center">
+              <TextBlock Text="默认补帧" Style="{StaticResource SetTitle}"/>
+              <TextBlock x:Name="DefaultMotionHint" Style="{StaticResource SetNote}"/>
+            </StackPanel>
+          </DockPanel>
+        </Border>
+      </StackPanel>
+
+      <!-- 画质 -->
+      <StackPanel x:Name="SetQuality" Visibility="Collapsed">
+        <TextBlock Text="默认画质" Style="{StaticResource SetGroup}" Margin="4,0,0,8"/>
+        <TextBlock Text="使用解码源尺寸和当前显示器物理像素等比适配。单片另存的偏好优先。" Style="{StaticResource SetIntro}"/>
+        <Border Style="{StaticResource SetRows}">
+          <StackPanel>
+            <DockPanel Style="{StaticResource SetRow}">
+              <ComboBox x:Name="DefaultScene" DockPanel.Dock="Right" Width="176" Margin="16,0,0,0"/>
+              <Border Style="{StaticResource SetDisc}"><TextBlock Text="&#xE8B2;" Style="{StaticResource SetGlyph}"/></Border>
+              <StackPanel VerticalAlignment="Center">
+                <TextBlock Text="画质场景" Style="{StaticResource SetTitle}"/>
+                <TextBlock x:Name="DefaultHint" Style="{StaticResource SetNote}"/>
+              </StackPanel>
+            </DockPanel>
+            <Border Style="{DynamicResource Rule}"/>
+            <DockPanel Style="{StaticResource SetRow}">
+              <ComboBox x:Name="DefaultAim" DockPanel.Dock="Right" Width="176" Margin="16,0,0,0"/>
+              <Border Style="{StaticResource SetDisc}"><TextBlock Text="&#xE7F4;" Style="{StaticResource SetGlyph}"/></Border>
+              <StackPanel VerticalAlignment="Center">
+                <TextBlock Text="工作目标" Style="{StaticResource SetTitle}"/>
+                <TextBlock x:Name="PolicyNote" Style="{StaticResource SetNote}"/>
+              </StackPanel>
+            </DockPanel>
+            <Border Style="{DynamicResource Rule}"/>
+            <DockPanel Style="{StaticResource SetRow}">
+              <ComboBox x:Name="DefaultCap" DockPanel.Dock="Right" Width="176" Margin="16,0,0,0"/>
+              <Border Style="{StaticResource SetDisc}"><TextBlock Text="&#xE740;" Style="{StaticResource SetGlyph}"/></Border>
+              <StackPanel VerticalAlignment="Center">
+                <TextBlock Text="目标上限" Style="{StaticResource SetTitle}"/>
+                <TextBlock Text="限制超分工作画面的短边。自动时跟随工作目标。" Style="{StaticResource SetNote}"/>
+              </StackPanel>
+            </DockPanel>
+            <Border Style="{DynamicResource Rule}"/>
+            <DockPanel Style="{StaticResource SetRow}">
+              <ComboBox x:Name="DefaultManual" DockPanel.Dock="Right" Width="176" Margin="16,0,0,0"/>
+              <Border Style="{StaticResource SetDisc}"><TextBlock Text="&#xE8A3;" Style="{StaticResource SetGlyph}"/></Border>
+              <StackPanel VerticalAlignment="Center">
+                <TextBlock Text="倍率上限" Style="{StaticResource SetTitle}"/>
+                <TextBlock Text="限制相对片源的最大放大倍率。自动时按画面和设备决定。" Style="{StaticResource SetNote}"/>
+              </StackPanel>
+            </DockPanel>
+          </StackPanel>
+        </Border>
+
+        <TextBlock Text="增强" Style="{StaticResource SetGroup}"/>
+        <Border Style="{StaticResource SetRows}">
+          <StackPanel>
+            <CheckBox x:Name="DefaultNeural" Margin="16,12">
+              <DockPanel>
+                <Border Style="{StaticResource SetDisc}"><TextBlock Text="&#xE945;" Style="{StaticResource SetGlyph}"/></Border>
+                <StackPanel VerticalAlignment="Center">
+                  <TextBlock Text="二次元 3D 建模与真人视频 · 自动 DLSS 5 + 超分" Style="{StaticResource SetTitle}"/>
+                  <TextBlock Text="低帧率 SDR，使用独立窗口。放大时按需叠加 FSRCNNX，纯二维动画建议用高清动漫。" Style="{StaticResource SetNote}"/>
+                </StackPanel>
+              </DockPanel>
+            </CheckBox>
+            <Border Style="{DynamicResource Rule}"/>
+            <DockPanel Margin="16,12">
+              <Button x:Name="DefaultLook" DockPanel.Dock="Right" MinWidth="166" Margin="12,0,0,0"/>
+              <Border Style="{StaticResource SetDisc}"><TextBlock Text="&#xE9E9;" Style="{StaticResource SetGlyph}"/></Border>
+              <StackPanel VerticalAlignment="Center">
+                <TextBlock Text="DLSS 5 档位与性能" Style="{StaticResource SetTitle}"/>
+                <TextBlock Text="选择猫抓原版档位或手动调参，下次进入独立窗口生效。" Style="{StaticResource SetNote}"/>
+              </StackPanel>
+            </DockPanel>
+            <Border Style="{DynamicResource Rule}"/>
+            <CheckBox x:Name="DefaultQualityFirst" Margin="16,12">
+              <DockPanel>
+                <Border Style="{StaticResource SetDisc}"><TextBlock Text="&#xE734;" Style="{StaticResource SetGlyph}"/></Border>
+                <StackPanel VerticalAlignment="Center">
+                  <TextBlock Text="画质优先" Style="{StaticResource SetTitle}"/>
+                  <TextBlock Text="30–60fps 稳定时不预先降档" Style="{StaticResource SetNote}"/>
+                </StackPanel>
+              </DockPanel>
+            </CheckBox>
+            <Border Style="{DynamicResource Rule}"/>
+            <CheckBox x:Name="DefaultVsr" Margin="16,12">
+              <DockPanel>
+                <Border Style="{StaticResource SetDisc}"><TextBlock Text="&#xE91B;" Style="{StaticResource SetGlyph}"/></Border>
+                <StackPanel VerticalAlignment="Center">
+                  <TextBlock Text="自动模式按需使用 RTX VSR" Style="{StaticResource SetTitle}"/>
+                  <TextBlock Text="仅在自动适配时，按画面需要调用 NVIDIA RTX 视频超分" Style="{StaticResource SetNote}"/>
+                </StackPanel>
+              </DockPanel>
+            </CheckBox>
+            <Border Style="{DynamicResource Rule}"/>
+            <CheckBox x:Name="DefaultHdr" Margin="16,12">
+              <DockPanel>
+                <Border Style="{StaticResource SetDisc}"><TextBlock Text="&#xE706;" Style="{StaticResource SetGlyph}"/></Border>
+                <StackPanel VerticalAlignment="Center">
+                  <TextBlock Text="SDR 转 RTX HDR" Style="{StaticResource SetTitle}"/>
+                  <TextBlock Text="需要通过 RTX 检测，并使用已开启 HDR 的显示器" Style="{StaticResource SetNote}"/>
+                </StackPanel>
+              </DockPanel>
+            </CheckBox>
+          </StackPanel>
+        </Border>
+      </StackPanel>
+
+      <!-- 内核与设备 -->
+      <StackPanel x:Name="SetEngine" Visibility="Collapsed">
+        <TextBlock Text="当前状态" Style="{StaticResource SetGroup}" Margin="4,0,0,8"/>
+        <Border Style="{StaticResource SetRows}">
+          <StackPanel>
+            <DockPanel Style="{StaticResource SetRow}">
+              <Border Style="{StaticResource SetDisc}"><TextBlock Text="&#xE7F4;" Style="{StaticResource SetGlyph}"/></Border>
+              <StackPanel VerticalAlignment="Center">
+                <TextBlock Text="显示器" Style="{StaticResource SetTitle}"/>
+                <TextBlock x:Name="ScreenStatus" Style="{StaticResource SetNote}" Text="正在读取显示器信息"/>
+              </StackPanel>
+            </DockPanel>
+            <Border Style="{DynamicResource Rule}"/>
+            <DockPanel Style="{StaticResource SetRow}">
+              <Button x:Name="Check" DockPanel.Dock="Right" Margin="16,0,0,0" VerticalAlignment="Center" Content="重新检测"/>
+              <Border Style="{StaticResource SetDisc}"><TextBlock Text="&#xE74C;" Style="{StaticResource SetGlyph}"/></Border>
+              <StackPanel VerticalAlignment="Center">
+                <TextBlock Text="播放内核" Style="{StaticResource SetTitle}"/>
+                <TextBlock x:Name="KernelStatus" Style="{StaticResource SetNote}" Foreground="{DynamicResource Ink.2}"/>
+              </StackPanel>
+            </DockPanel>
+            <Border Style="{DynamicResource Rule}"/>
+            <DockPanel Style="{StaticResource SetRow}">
+              <Border Style="{StaticResource SetDisc}"><TextBlock Text="&#xE964;" Style="{StaticResource SetGlyph}"/></Border>
+              <StackPanel VerticalAlignment="Center">
+                <TextBlock Text="设备能力" Style="{StaticResource SetTitle}"/>
+                <TextBlock x:Name="DeviceStatus" Style="{StaticResource SetNote}" LineHeight="19"/>
+              </StackPanel>
+            </DockPanel>
+          </StackPanel>
+        </Border>
+
+        <TextBlock Text="播放内核" Style="{StaticResource SetGroup}"/>
+        <Border Style="{StaticResource SetRows}">
+          <StackPanel>
+            <DockPanel Style="{StaticResource SetRow}">
+              <StackPanel DockPanel.Dock="Right" Margin="16,0,0,0" VerticalAlignment="Center" Orientation="Horizontal">
+                <Button x:Name="SwitchCore" Content="使用官方内核" Margin="0,0,8,0"/>
+                <Button x:Name="Manage" Content="获取或修复"/>
+              </StackPanel>
+              <Border Style="{StaticResource SetDisc}"><TextBlock Text="&#xE896;" Style="{StaticResource SetGlyph}"/></Border>
+              <StackPanel VerticalAlignment="Center">
+                <TextBlock Text="官方内核" Style="{StaticResource SetTitle}"/>
+                <TextBlock Text="mpv 0.42.0，从官方发行页获取固定版本并校验 SHA-256" Style="{StaticResource SetNote}"/>
+              </StackPanel>
+            </DockPanel>
+            <Border Style="{DynamicResource Rule}"/>
+            <DockPanel Style="{StaticResource SetRow}">
+              <Button x:Name="Bind" DockPanel.Dock="Right" Margin="16,0,0,0" VerticalAlignment="Center" Content="指定本地 mpv.exe"/>
+              <Border Style="{StaticResource SetDisc}"><TextBlock Text="&#xE8E5;" Style="{StaticResource SetGlyph}"/></Border>
+              <StackPanel VerticalAlignment="Center">
+                <TextBlock Text="自选内核" Style="{StaticResource SetTitle}"/>
+                <TextBlock Text="使用你信任的 mpv.exe，不加载它的个人配置" Style="{StaticResource SetNote}"/>
+              </StackPanel>
+            </DockPanel>
+          </StackPanel>
+        </Border>
+
+        <TextBlock Text="本机扩展" Style="{StaticResource SetGroup}"/>
+        <Border Style="{StaticResource SetRows}">
+          <StackPanel>
+            <DockPanel Style="{StaticResource SetRow}">
+              <Button x:Name="AddMotion" DockPanel.Dock="Right" Margin="16,0,0,0" VerticalAlignment="Center" Content="获取 AI 补帧"/>
+              <Border Style="{StaticResource SetDisc}"><TextBlock Text="&#xEC4A;" Style="{StaticResource SetGlyph}"/></Border>
+              <StackPanel VerticalAlignment="Center">
+                <TextBlock Text="AI 补帧" Style="{StaticResource SetTitle}"/>
+                <TextBlock Text="补帧桥与 NVIDIA VFX，合计约 187 MiB，校验后放入便携目录" Style="{StaticResource SetNote}"/>
+              </StackPanel>
+            </DockPanel>
+            <Border Style="{DynamicResource Rule}"/>
+            <DockPanel Style="{StaticResource SetRow}">
+              <Button x:Name="Import" DockPanel.Dock="Right" Margin="16,0,0,0" VerticalAlignment="Center" Content="导入本机扩展"/>
+              <Border Style="{StaticResource SetDisc}"><TextBlock Text="&#xEA86;" Style="{StaticResource SetGlyph}"/></Border>
+              <StackPanel VerticalAlignment="Center">
+                <TextBlock Text="VFG 与 ReShade" Style="{StaticResource SetTitle}"/>
+                <TextBlock x:Name="LocalHint" Style="{StaticResource SetNote}"/>
+              </StackPanel>
+            </DockPanel>
+            <Border Style="{DynamicResource Rule}"/>
+            <DockPanel Style="{StaticResource SetRow}">
+              <Button x:Name="ImportShaders" DockPanel.Dock="Right" Margin="16,0,0,0" VerticalAlignment="Center" Content="导入本机着色器"/>
+              <Border Style="{StaticResource SetDisc}"><TextBlock Text="&#xE771;" Style="{StaticResource SetGlyph}"/></Border>
+              <StackPanel VerticalAlignment="Center">
+                <TextBlock Text="可选着色器" Style="{StaticResource SetTitle}"/>
+                <TextBlock Text="只复制可识别的 GLSL 文件，不导入原配置或脚本。Ctrl + 1、2、3、5、6 选用。" Style="{StaticResource SetNote}"/>
+              </StackPanel>
+            </DockPanel>
+          </StackPanel>
+        </Border>
+      </StackPanel>
+
+      <!-- 壁纸 -->
+      <StackPanel x:Name="SetWall" Visibility="Collapsed">
+        <TextBlock Text="首页壁纸" Style="{StaticResource SetGroup}" Margin="4,0,0,8"/>
+        <Border Style="{DynamicResource Card}" Padding="16">
+          <StackPanel>
+            <WrapPanel x:Name="Walls" Margin="0,0,-12,-12"/>
+            <TextBlock x:Name="WallHint" Style="{StaticResource SetNote}" Margin="0,14,0,0"/>
+          </StackPanel>
+        </Border>
+
+        <TextBlock Text="选项" Style="{StaticResource SetGroup}"/>
+        <Border Style="{StaticResource SetRows}">
+          <StackPanel>
+            <CheckBox x:Name="Rotate" Margin="16,12">
+              <DockPanel>
+                <Border Style="{StaticResource SetDisc}"><TextBlock Text="&#xE895;" Style="{StaticResource SetGlyph}"/></Border>
+                <StackPanel VerticalAlignment="Center">
+                  <TextBlock Text="每 30 秒切换" Style="{StaticResource SetTitle}"/>
+                  <TextBlock Text="停留在首页时依次轮播壁纸" Style="{StaticResource SetNote}"/>
+                </StackPanel>
+              </DockPanel>
+            </CheckBox>
+            <Border Style="{DynamicResource Rule}"/>
+            <DockPanel Style="{StaticResource SetRow}">
+              <Button x:Name="AddWallpaper" DockPanel.Dock="Right" Margin="16,0,0,0" VerticalAlignment="Center" Content="导入本地壁纸"/>
+              <Border Style="{StaticResource SetDisc}"><TextBlock Text="&#xE91B;" Style="{StaticResource SetGlyph}"/></Border>
+              <StackPanel VerticalAlignment="Center">
+                <TextBlock Text="自选壁纸" Style="{StaticResource SetTitle}"/>
+                <TextBlock Text="可多选 JPG、PNG、BMP、TIFF 或 WebP。只记录路径，原图保留在原处。" Style="{StaticResource SetNote}"/>
+              </StackPanel>
+            </DockPanel>
+          </StackPanel>
+        </Border>
+      </StackPanel>
+
+      <!-- 关于 -->
+      <StackPanel x:Name="SetAbout" Visibility="Collapsed">
+        <TextBlock Text="关于" Style="{StaticResource SetGroup}" Margin="4,0,0,8"/>
+        <Border Style="{StaticResource SetRows}">
+          <StackPanel>
+            <DockPanel Margin="16">
+              <Border Width="52" Height="52" CornerRadius="14" Background="{DynamicResource Bg.Sunken}" BorderBrush="{DynamicResource Line}"
+                      BorderThickness="1" Margin="0,0,16,0" VerticalAlignment="Center">
+                <Viewbox Width="30" Height="27">
+                  <Canvas Width="36" Height="32">
+                    <Path Fill="{DynamicResource Accent}" Data="M0,29 L17,2 L21,2 L35,29 L27,29 L19,12 L8,29Z"/>
+                    <Path Fill="{DynamicResource Ink.1}" Data="M15,20 L23,24.5 L15,29Z"/>
+                  </Canvas>
+                </Viewbox>
+              </Border>
+              <StackPanel VerticalAlignment="Center">
+                <TextBlock Text="Aurora Player 0.5.2" Style="{DynamicResource Subtitle}" FontSize="16"/>
+                <TextBlock Text="极光放映室 · 本地与网络播放 · 自适应画质增强" Style="{StaticResource SetNote}"/>
+              </StackPanel>
+            </DockPanel>
+            <Border Style="{DynamicResource Rule}"/>
+            <DockPanel Style="{StaticResource SetRow}">
+              <Border Style="{StaticResource SetDisc}"><TextBlock Text="&#xE8B7;" Style="{StaticResource SetGlyph}"/></Border>
+              <StackPanel VerticalAlignment="Center">
+                <TextBlock Text="数据目录" Style="{StaticResource SetTitle}"/>
+                <TextBlock Text="片库、播放偏好与缓存均保存在程序旁的 data 目录。换版本前请先退出并备份。" Style="{StaticResource SetNote}"/>
+              </StackPanel>
+            </DockPanel>
+            <Border Style="{DynamicResource Rule}"/>
+            <DockPanel Style="{StaticResource SetRow}">
+              <Button x:Name="Guide" DockPanel.Dock="Right" Margin="16,0,0,0" VerticalAlignment="Center" Content="打开"/>
+              <Border Style="{StaticResource SetDisc}"><TextBlock Text="&#xE82D;" Style="{StaticResource SetGlyph}"/></Border>
+              <StackPanel VerticalAlignment="Center">
+                <TextBlock Text="使用说明" Style="{StaticResource SetTitle}"/>
+                <TextBlock Text="随包 README，用记事本打开" Style="{StaticResource SetNote}"/>
+              </StackPanel>
+            </DockPanel>
+            <Border Style="{DynamicResource Rule}"/>
+            <DockPanel Style="{StaticResource SetRow}">
+              <Button x:Name="License" DockPanel.Dock="Right" Margin="16,0,0,0" VerticalAlignment="Center" Content="查看"/>
+              <Border Style="{StaticResource SetDisc}"><TextBlock Text="&#xE8A5;" Style="{StaticResource SetGlyph}"/></Border>
+              <StackPanel VerticalAlignment="Center">
+                <TextBlock Text="开源许可" Style="{StaticResource SetTitle}"/>
+                <TextBlock Text="GPL-3.0-or-later。mpv、FFmpeg 与着色器遵循各自的许可，见随包 NOTICE。" Style="{StaticResource SetNote}"/>
+              </StackPanel>
+            </DockPanel>
+          </StackPanel>
+        </Border>
+      </StackPanel>
+    </Grid>
+  </ScrollViewer>
+</Grid>

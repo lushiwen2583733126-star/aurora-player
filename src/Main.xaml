@@ -2,636 +2,151 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Aurora Player   ·   极光放映室" WindowStartupLocation="CenterScreen"
         Width="1190" Height="770" MinWidth="890" MinHeight="580"
-        Background="#111215" Foreground="#F3F6FC" FontFamily="Segoe UI, Microsoft YaHei UI" FontSize="14"
+        Background="{DynamicResource Bg.Window}" Foreground="{DynamicResource Ink.1}"
+        FontFamily="Segoe UI, Microsoft YaHei UI" FontSize="14"
         UseLayoutRounding="True" TextOptions.TextFormattingMode="Display" AllowDrop="True">
-  <Window.Resources>
-    <SolidColorBrush x:Key="Mint" Color="#A2CEFF"/>
-    <SolidColorBrush x:Key="Dim" Color="#A2B1C6"/>
-    <SolidColorBrush x:Key="Ink" Color="#091822"/>
-    <SolidColorBrush x:Key="Layer" Color="#1B1D22"/>
-    <SolidColorBrush x:Key="Stroke" Color="#303239"/>
-    <Style TargetType="ToolTip">
-      <Setter Property="Foreground" Value="#F3F6FC"/><Setter Property="Background" Value="#223042"/>
-      <Setter Property="Padding" Value="10,7"/><Setter Property="BorderBrush" Value="#36465C"/>
-      <Setter Property="MaxWidth" Value="600"/><Setter Property="FontSize" Value="13"/>
-    </Style>
-    <Style TargetType="Button">
-      <Setter Property="Cursor" Value="Hand"/><Setter Property="Foreground" Value="#E3EBF6"/>
-      <Setter Property="FontSize" Value="14"/><Setter Property="FontWeight" Value="Medium"/>
-      <Setter Property="Background" Value="#292C33"/><Setter Property="BorderBrush" Value="Transparent"/>
-      <Setter Property="BorderThickness" Value="1"/><Setter Property="MinHeight" Value="34"/>
-      <Setter Property="Padding" Value="15,6"/><Setter Property="VerticalAlignment" Value="Center"/>
-      <Setter Property="HorizontalContentAlignment" Value="Center"/>
-      <Setter Property="ToolTipService.ShowOnDisabled" Value="True"/>
-      <Setter Property="Template">
-        <Setter.Value>
-          <ControlTemplate TargetType="Button">
-            <Border x:Name="Frame" CornerRadius="8" Background="{TemplateBinding Background}"
-              BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}">
-              <Grid>
-                <Border x:Name="Over" CornerRadius="7" Background="Transparent"/>
-                <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
-                  VerticalAlignment="Center" Margin="{TemplateBinding Padding}" RecognizesAccessKey="False"/>
-              </Grid>
-            </Border>
-            <ControlTemplate.Triggers>
-              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Over" Property="Background" Value="#16FFFFFF"/></Trigger>
-              <Trigger Property="IsPressed" Value="True"><Setter TargetName="Over" Property="Background" Value="#2F839BDA"/></Trigger>
-              <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Frame" Property="Opacity" Value=".46"/></Trigger>
-              <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Frame" Property="BorderBrush" Value="#B5EDFC"/></Trigger>
-            </ControlTemplate.Triggers>
-          </ControlTemplate>
-        </Setter.Value>
-      </Setter>
-    </Style>
-    <Style x:Key="Primary" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
-      <Setter Property="Background" Value="{StaticResource Mint}"/><Setter Property="Foreground" Value="{StaticResource Ink}"/>
-      <Setter Property="FontWeight" Value="SemiBold"/>
-    </Style>
-    <Style x:Key="Quiet" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
-      <Setter Property="Background" Value="Transparent"/><Setter Property="Foreground" Value="{StaticResource Dim}"/>
-      <Setter Property="Padding" Value="11,5"/>
-    </Style>
-    <Style x:Key="Nav" TargetType="Button" BasedOn="{StaticResource Quiet}">
-      <Setter Property="MinWidth" Value="65"/><Setter Property="Height" Value="36"/>
-      <Setter Property="Padding" Value="12,5"/><Setter Property="Margin" Value="2,0"/>
-      <Setter Property="FontWeight" Value="SemiBold"/><Setter Property="FontSize" Value="15"/>
-    </Style>
-    <Style x:Key="Icon" TargetType="Button" BasedOn="{StaticResource Quiet}">
-      <Setter Property="FontFamily" Value="Segoe MDL2 Assets"/><Setter Property="FontSize" Value="17"/>
-      <Setter Property="MinWidth" Value="34"/><Setter Property="Padding" Value="7,4"/>
-      <Setter Property="Foreground" Value="#E3EBF6"/>
-    </Style>
-    <Style x:Key="Title" TargetType="TextBlock">
-      <Setter Property="FontSize" Value="21"/><Setter Property="FontWeight" Value="SemiBold"/>
-      <Setter Property="VerticalAlignment" Value="Center"/>
-    </Style>
-    <Style x:Key="Small" TargetType="TextBlock">
-      <Setter Property="Foreground" Value="{StaticResource Dim}"/><Setter Property="FontSize" Value="13"/>
-      <Setter Property="VerticalAlignment" Value="Center"/><Setter Property="TextWrapping" Value="Wrap"/>
-    </Style>
-    <Style x:Key="Card" TargetType="Border">
-      <Setter Property="CornerRadius" Value="14"/><Setter Property="Background" Value="{StaticResource Layer}"/>
-      <Setter Property="BorderBrush" Value="#303239"/><Setter Property="BorderThickness" Value="1"/><Setter Property="Padding" Value="22,19"/>
-    </Style>
-    <Style TargetType="CheckBox">
-      <Setter Property="VerticalAlignment" Value="Center"/><Setter Property="Foreground" Value="#E3EBF6"/>
-      <Setter Property="Margin" Value="0,5,14,5"/><Setter Property="ToolTipService.ShowOnDisabled" Value="True"/>
-      <Setter Property="Cursor" Value="Hand"/><Setter Property="Template"><Setter.Value>
-        <ControlTemplate TargetType="CheckBox">
-          <StackPanel Orientation="Horizontal">
-            <Border x:Name="Rail" Width="32" Height="18" Background="#40536B" CornerRadius="9" Margin="0,0,9,0">
-              <Ellipse x:Name="Knob" Width="12" Height="12" Margin="3" Fill="#E5EEFE" HorizontalAlignment="Left"/>
-            </Border>
-            <ContentPresenter VerticalAlignment="Center"/>
-          </StackPanel>
-          <ControlTemplate.Triggers>
-            <Trigger Property="IsChecked" Value="True">
-              <Setter TargetName="Rail" Property="Background" Value="{StaticResource Mint}"/>
-              <Setter TargetName="Knob" Property="Fill" Value="#10372F"/>
-              <Setter TargetName="Knob" Property="HorizontalAlignment" Value="Right"/>
-            </Trigger>
-            <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value=".46"/></Trigger>
-          </ControlTemplate.Triggers>
-        </ControlTemplate>
-      </Setter.Value></Setter>
-    </Style>
-    <Style TargetType="ComboBoxItem">
-      <Setter Property="Padding" Value="11,8"/><Setter Property="Cursor" Value="Hand"/>
-      <Setter Property="ToolTipService.ShowOnDisabled" Value="True"/>
-      <Setter Property="Foreground" Value="#E3EBF6"/>
-      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ComboBoxItem">
-        <Border x:Name="Item" CornerRadius="5" Margin="2" Padding="{TemplateBinding Padding}" Background="Transparent">
-          <ContentPresenter VerticalAlignment="Center"/>
-        </Border>
-        <ControlTemplate.Triggers>
-          <Trigger Property="IsSelected" Value="True"><Setter Property="Foreground" Value="{StaticResource Mint}"/></Trigger>
-          <Trigger Property="IsHighlighted" Value="True"><Setter TargetName="Item" Property="Background" Value="#334659"/></Trigger>
-          <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value=".38"/></Trigger>
-        </ControlTemplate.Triggers>
-      </ControlTemplate></Setter.Value></Setter>
-    </Style>
-    <Style TargetType="ComboBox">
-      <Setter Property="Foreground" Value="#F3F6FC"/><Setter Property="Background" Value="#292C33"/>
-      <Setter Property="VerticalAlignment" Value="Center"/><Setter Property="MinHeight" Value="34"/>
-      <Setter Property="Padding" Value="12,5,30,5"/><Setter Property="Cursor" Value="Hand"/>
-      <Setter Property="ToolTipService.ShowOnDisabled" Value="True"/>
-      <Setter Property="Template"><Setter.Value>
-        <ControlTemplate TargetType="ComboBox">
-          <Grid>
-            <ToggleButton x:Name="Switch" Focusable="False" Background="{TemplateBinding Background}"
-              IsChecked="{Binding IsDropDownOpen, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}" ClickMode="Press">
-              <ToggleButton.Template>
-                <ControlTemplate TargetType="ToggleButton">
-                  <Border x:Name="Box" Background="{TemplateBinding Background}" BorderBrush="#36465C" BorderThickness="1" CornerRadius="7">
-                    <Path Stroke="#A2B1C6" StrokeThickness="1.4" Data="M0,0 L4,4 L8,0" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,12,0"/>
-                  </Border>
-                  <ControlTemplate.Triggers>
-                    <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Box" Property="BorderBrush" Value="#60B8AE"/></Trigger>
-                  </ControlTemplate.Triggers>
-                </ControlTemplate>
-              </ToggleButton.Template>
-            </ToggleButton>
-            <ContentPresenter VerticalAlignment="Center" IsHitTestVisible="False"
-              Content="{TemplateBinding SelectionBoxItem}" ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"
-              Margin="{TemplateBinding Padding}"/>
-            <Popup x:Name="PART_Popup" IsOpen="{TemplateBinding IsDropDownOpen}" Placement="Bottom"
-                   AllowsTransparency="True" Focusable="False" VerticalOffset="3">
-              <Border MinWidth="{Binding ActualWidth,RelativeSource={RelativeSource TemplatedParent}}"
-                      Background="#1D293A" BorderThickness="1" BorderBrush="#36465C" CornerRadius="8" Padding="3">
-                <ScrollViewer MaxHeight="330" VerticalScrollBarVisibility="Auto"><ItemsPresenter/></ScrollViewer>
-              </Border>
-            </Popup>
-          </Grid>
-          <ControlTemplate.Triggers><Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value=".45"/></Trigger></ControlTemplate.Triggers>
-        </ControlTemplate>
-      </Setter.Value></Setter>
-    </Style>
-    <Style TargetType="Slider">
-      <Setter Property="Height" Value="24"/><Setter Property="IsMoveToPointEnabled" Value="True"/>
-      <Setter Property="Cursor" Value="Hand"/><Setter Property="VerticalAlignment" Value="Center"/>
-      <Setter Property="Template"><Setter.Value>
-        <ControlTemplate TargetType="Slider">
-          <Grid Background="Transparent">
-            <Border CornerRadius="2" Background="#36465C" Height="4" VerticalAlignment="Center"/>
-            <Track x:Name="PART_Track" VerticalAlignment="Center">
-              <Track.DecreaseRepeatButton>
-                <RepeatButton Command="Slider.DecreaseLarge"><RepeatButton.Template><ControlTemplate TargetType="RepeatButton">
-                  <Border Background="{StaticResource Mint}" CornerRadius="2" Height="4" Margin="0,0,-6,0"/>
-                </ControlTemplate></RepeatButton.Template></RepeatButton>
-              </Track.DecreaseRepeatButton>
-              <Track.Thumb><Thumb Width="12" Height="12"><Thumb.Template><ControlTemplate TargetType="Thumb">
-                <Ellipse Fill="#D5FFF2"/>
-              </ControlTemplate></Thumb.Template></Thumb></Track.Thumb>
-              <Track.IncreaseRepeatButton>
-                <RepeatButton Command="Slider.IncreaseLarge"><RepeatButton.Template><ControlTemplate TargetType="RepeatButton">
-                  <Border Background="Transparent" Height="15"/>
-                </ControlTemplate></RepeatButton.Template></RepeatButton>
-              </Track.IncreaseRepeatButton>
-            </Track>
-          </Grid>
-        </ControlTemplate>
-      </Setter.Value></Setter>
-    </Style>
-    <Style TargetType="ScrollBar">
-      <Setter Property="Width" Value="8"/><Setter Property="MinWidth" Value="8"/>
-      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ScrollBar">
-        <Track x:Name="PART_Track" IsDirectionReversed="True">
-          <Track.Thumb><Thumb><Thumb.Template><ControlTemplate TargetType="Thumb">
-            <Border Background="#36465C" CornerRadius="4" Margin="1,0"/>
-          </ControlTemplate></Thumb.Template></Thumb></Track.Thumb>
-        </Track>
-      </ControlTemplate></Setter.Value></Setter>
-    </Style>
-  </Window.Resources>
+  <!-- Shell only. Pages come from src/ui/*.xaml and are inserted into Pages and Overlays. -->
+  <Grid x:Name="Root">
+    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
 
-  <Grid x:Name="Root" Background="#111215">
-    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-    <Border x:Name="Header" Height="72" BorderBrush="#292C32" BorderThickness="0,0,0,1">
-      <DockPanel Margin="26,0">
-        <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,29,0">
-          <Viewbox Width="34" Height="32">
+    <Border x:Name="Sidebar" Width="232">
+      <DockPanel x:Name="SideFrame" Margin="12,12,12,10">
+        <DockPanel DockPanel.Dock="Top" Margin="10,4,4,16" Height="34">
+          <Viewbox Width="26" Height="24" VerticalAlignment="Center">
             <Canvas Width="36" Height="32">
-              <Path Fill="{StaticResource Mint}" Data="M0,29 L17,2 L21,2 L35,29 L27,29 L19,12 L8,29Z"/>
-              <Path Fill="#F3F6FC" Data="M15,20 L23,24.5 L15,29Z"/>
+              <Path Fill="{DynamicResource Accent}" Data="M0,29 L17,2 L21,2 L35,29 L27,29 L19,12 L8,29Z"/>
+              <Path Fill="{DynamicResource Ink.1}" Data="M15,20 L23,24.5 L15,29Z"/>
             </Canvas>
           </Viewbox>
-          <TextBlock Text="Aurora" FontFamily="Segoe UI Semibold" FontSize="24" Margin="9,0,0,2"/>
-        </StackPanel>
-        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-          <Border Background="#1B1D22" CornerRadius="9" Height="36" Margin="0,0,13,0" BorderThickness="1" BorderBrush="#303239">
-            <Grid x:Name="SearchArea" Width="158" Margin="12,0,10,0">
-              <TextBlock Text="&#xE721;" FontFamily="Segoe MDL2 Assets" FontSize="14" VerticalAlignment="Center" Foreground="#8D9DB4"/>
-              <TextBlock x:Name="SearchHint" Text="搜索片库" Margin="25,0,0,0" Foreground="#8D9DB4" VerticalAlignment="Center" IsHitTestVisible="False"/>
-              <TextBox x:Name="Search" Margin="23,0,19,0" Background="Transparent" BorderThickness="0" Foreground="#F3F6FC"
-                       CaretBrush="{StaticResource Mint}" VerticalContentAlignment="Center" ToolTip="按 Ctrl + K 搜索"/>
-              <Button x:Name="ClearSearch" Content="&#xE711;" Style="{StaticResource Icon}" FontSize="11" MinWidth="20" MinHeight="20"
-                Padding="2" HorizontalAlignment="Right" Visibility="Collapsed" ToolTip="清空搜索"/>
-            </Grid>
-          </Border>
-          <Button x:Name="Network" ToolTip="粘贴网络直链或猫抓模板    Ctrl + L" Height="36" Padding="12,4" Margin="0,0,9,0">
-            <StackPanel Orientation="Horizontal">
-              <TextBlock Text="&#xE71B;" FontFamily="Segoe MDL2 Assets" FontSize="14" VerticalAlignment="Center"/>
-              <TextBlock x:Name="NetworkLabel" Text="网络" Margin="7,0,0,0"/>
-            </StackPanel>
-          </Button>
-          <Button x:Name="Open" Style="{StaticResource Primary}" Height="36" ToolTip="打开本地视频    Ctrl + O">
-            <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE710;" FontFamily="Segoe MDL2 Assets" FontSize="13" Margin="0,0,7,0" VerticalAlignment="Center"/>
-              <TextBlock Text="打开影片"/></StackPanel>
-          </Button>
-        </StackPanel>
-        <StackPanel Orientation="Horizontal">
-          <Button x:Name="ToHome" Content="首页" Style="{StaticResource Nav}"/>
-          <Button x:Name="ToLibrary" Content="本地片库" Style="{StaticResource Nav}"/>
-          <Button x:Name="ToPlayer" Content="正在播放" Style="{StaticResource Nav}"/>
-          <Button x:Name="ToSettings" Content="设置" Style="{StaticResource Nav}"/>
-        </StackPanel>
-      </DockPanel>
-    </Border>
-    <Grid x:Name="Pages" Grid.Row="1">
-      <Grid x:Name="Home" Margin="28,22,28,6">
-        <Grid.RowDefinitions><RowDefinition Height="*" MinHeight="184"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-        <Border x:Name="Sky" CornerRadius="16" Background="#17273E">
-          <Grid>
-            <Border CornerRadius="16">
-              <Border.Background><LinearGradientBrush StartPoint="0,.6" EndPoint="1,.5">
-                <GradientStop Color="#EC0A1220" Offset="0"/><GradientStop Color="#A5091220" Offset=".31"/>
-                <GradientStop Color="#180C1524" Offset=".71"/><GradientStop Color="#050C1524" Offset="1"/>
-              </LinearGradientBrush></Border.Background>
-            </Border>
-            <Border CornerRadius="16" BorderBrush="#20CCEBFF" BorderThickness="1"/>
-            <StackPanel x:Name="HeroContent" VerticalAlignment="Center" HorizontalAlignment="Left" Margin="42,0,36,0">
-              <StackPanel Orientation="Horizontal" Margin="1,0,0,13">
-                <Rectangle Fill="{StaticResource Mint}" Width="19" Height="2" Margin="0,0,10,0"/>
-                <TextBlock x:Name="HeroTag" Foreground="{StaticResource Mint}" FontFamily="Segoe UI Semibold" FontSize="13" Text="A U R O R A    /    P L A Y E R"/>
-              </StackPanel>
-              <TextBlock x:Name="HeroTitle" Text="极光放映室" TextTrimming="CharacterEllipsis" FontSize="42" FontWeight="Bold" MaxWidth="600"/>
-              <TextBlock x:Name="HeroNote" Foreground="#D5E2F2" FontSize="15" Margin="1,10,0,0" TextWrapping="Wrap" MaxWidth="530" HorizontalAlignment="Left"/>
-              <StackPanel Orientation="Horizontal" Margin="0,25,0,0">
-                <Button x:Name="Start" Style="{StaticResource Primary}" MinWidth="137" Height="42">
-                  <StackPanel Orientation="Horizontal"><TextBlock x:Name="StartIcon" Text="&#xE768;" FontFamily="Segoe MDL2 Assets" FontSize="15" VerticalAlignment="Center" Margin="0,0,9,0"/>
-                    <TextBlock x:Name="StartLabel" Text="打开影片" FontSize="15"/></StackPanel>
-                </Button>
-                <Button x:Name="Secondary" Background="#B025374B" BorderBrush="#42B0CFDE" Height="42" Margin="11,0,0,0" Content="导入文件夹"/>
-              </StackPanel>
-            </StackPanel>
-            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,20,17">
-              <TextBlock x:Name="WallName" FontSize="13" Foreground="#D5E2F2" VerticalAlignment="Center" Margin="0,0,11,0"/>
-              <Button x:Name="PrevSky" Style="{StaticResource Icon}" Background="#85091323" FontSize="13" Content="&#xE76B;" ToolTip="上一张壁纸"/>
-              <Button x:Name="NextSky" Style="{StaticResource Icon}" Background="#85091323" FontSize="13" Content="&#xE76C;" Margin="6,0,0,0" ToolTip="下一张壁纸"/>
-            </StackPanel>
-          </Grid>
-        </Border>
-        <StackPanel x:Name="Shelf" Grid.Row="1" Visibility="Collapsed">
-          <DockPanel Margin="0,13,0,9">
-            <TextBlock x:Name="ShelfName" Text="最近播放" Style="{StaticResource Title}" FontSize="19"/>
-            <Button x:Name="AllMovies" Style="{StaticResource Quiet}" HorizontalAlignment="Right" MinHeight="24" Content="全部影片   ›"/>
-          </DockPanel>
-          <UniformGrid x:Name="Tiles" Columns="4" Rows="1" Margin="-6,0"/>
-        </StackPanel>
-        <StackPanel x:Name="Quick" Grid.Row="2">
-          <DockPanel Margin="0,17,0,10">
-            <TextBlock Text="默认画质" Style="{StaticResource Title}" FontSize="19"/>
-            <Button x:Name="Advanced" Content="画质设置   ›" HorizontalAlignment="Right" MinHeight="26" Style="{StaticResource Quiet}"/>
-          </DockPanel>
-          <UniformGrid x:Name="Scenes" Rows="1" Columns="5" Margin="-5,0"/>
-        </StackPanel>
-      </Grid>
-      <Grid x:Name="LibraryPage" Visibility="Collapsed" Margin="28,20,28,8">
-        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
-        <DockPanel Margin="0,0,0,18">
-          <Button x:Name="Folder" DockPanel.Dock="Right" Content="导入文件夹"/>
-          <Button x:Name="Order" DockPanel.Dock="Right" Margin="0,0,10,0" Content="最近添加 ↓"/>
-          <Button x:Name="Everything" Style="{StaticResource Nav}" Content="全部影片"/>
-          <Button x:Name="Watching" Style="{StaticResource Nav}" Content="继续观看"/>
-          <Button x:Name="Favorites" Style="{StaticResource Nav}" Content="♡  收藏"/>
-          <Button x:Name="Seen" Style="{StaticResource Nav}" Content="已看"/>
-          <TextBlock x:Name="LibCount" Style="{StaticResource Small}" Margin="16,4,0,0"/>
+          <TextBlock x:Name="SideBrand" Tag="label" Text="Aurora" FontSize="19" FontWeight="SemiBold" VerticalAlignment="Center" Margin="10,0,0,1"/>
         </DockPanel>
-        <Grid Grid.Row="1">
-          <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="18"/><ColumnDefinition Width="0.49*"/></Grid.ColumnDefinitions>
-          <Border Style="{StaticResource Card}" Padding="7">
-            <Grid>
-              <Grid.RowDefinitions><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-              <ListBox x:Name="List" Background="Transparent" Foreground="#F3F6FC" BorderThickness="0"
-                       ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Disabled">
-                <ListBox.ItemsPanel><ItemsPanelTemplate><UniformGrid Rows="2" Columns="4"/></ItemsPanelTemplate></ListBox.ItemsPanel>
-                <ListBox.ItemContainerStyle><Style TargetType="ListBoxItem">
-                  <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ListBoxItem">
-                    <Border x:Name="Row" CornerRadius="10" Padding="5" BorderThickness="2" BorderBrush="Transparent" Background="Transparent" Margin="2">
-                      <ContentPresenter/>
-                    </Border>
-                    <ControlTemplate.Triggers>
-                      <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Row" Property="Background" Value="#303742"/></Trigger>
-                      <Trigger Property="IsSelected" Value="True"><Setter TargetName="Row" Property="Background" Value="#233044"/><Setter TargetName="Row" Property="BorderBrush" Value="{StaticResource Mint}"/></Trigger>
-                    </ControlTemplate.Triggers>
-                  </ControlTemplate></Setter.Value></Setter>
-                </Style></ListBox.ItemContainerStyle>
-                <ListBox.ItemTemplate><DataTemplate>
-                  <Grid ToolTip="{Binding Folder}">
-                    <Grid.RowDefinitions><RowDefinition/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-                    <Border x:Name="Poster" Style="{DynamicResource PosterStyle}" CornerRadius="7" Background="#293445">
-                      <Grid>
-                        <Border Background="#BF101216" CornerRadius="4" Margin="6" Padding="6,2" VerticalAlignment="Top" HorizontalAlignment="Left">
-                          <TextBlock Text="{Binding Badge}" FontSize="11" FontWeight="SemiBold"/>
-                        </Border>
-                        <TextBlock Text="{Binding Heart}" FontSize="20" Margin="6,1" HorizontalAlignment="Right" Foreground="#FFBBAA"/>
-                        <ProgressBar Value="{Binding Percent, Mode=OneWay}" Height="3" BorderThickness="0" Foreground="#A2CEFF" Background="Transparent" VerticalAlignment="Bottom" Margin="4,0"/>
-                      </Grid>
-                    </Border>
-                    <TextBlock Grid.Row="1" Text="{Binding Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" Margin="2,6,0,0"/>
-                    <TextBlock Grid.Row="2" Text="{Binding History}" FontSize="12" Foreground="#A2B1C6" TextTrimming="CharacterEllipsis" Margin="2,2,0,0"/>
-                  </Grid>
-                </DataTemplate></ListBox.ItemTemplate>
-              </ListBox>
-              <StackPanel Grid.Row="1" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,4,0,0">
-                <Button x:Name="BackPage" Style="{StaticResource Quiet}" Content="‹  上一页"/>
-                <TextBlock x:Name="PageCount" Style="{StaticResource Small}" Margin="16,0"/>
-                <Button x:Name="NextPage" Style="{StaticResource Quiet}" Content="下一页  ›"/>
-              </StackPanel>
-              <StackPanel x:Name="Empty" HorizontalAlignment="Center" VerticalAlignment="Center">
-                <TextBlock x:Name="EmptyHint" Text="片库里还没有影片" FontSize="18" HorizontalAlignment="Center" Margin="0,0,0,15"/>
-                <Button x:Name="LibAdd" Content="添加本地影片" Style="{StaticResource Primary}" HorizontalAlignment="Center"/>
-              </StackPanel>
-            </Grid>
-          </Border>
-          <Border Style="{StaticResource Card}" Grid.Column="2" Padding="20">
-            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-              <StackPanel>
-                <Border x:Name="Cover" CornerRadius="10" Height="170" Background="#1E3146"/>
-                <TextBlock x:Name="TitleDetail" FontSize="20" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,18,0,7" Text="影片详情"/>
-                <TextBlock x:Name="Meta" Style="{StaticResource Small}" Text="选择一部本地影片查看详情"/>
-                <TextBlock x:Name="ResumeNote" Foreground="{StaticResource Mint}" TextWrapping="Wrap" Margin="0,8,0,16"/>
-                <WrapPanel x:Name="DetailActions">
-                  <Button x:Name="PlaySelected" Content="播放" Style="{StaticResource Primary}" Margin="0,0,8,7" MinWidth="96"/>
-                  <Button x:Name="Star" Content="♡  收藏" Margin="0,0,8,7"/>
-                  <Button x:Name="ToggleWatched" Content="标为已看" ToolTip="切换已看标记，保留原来的进度" Margin="0,0,8,7"/>
-                  <Button x:Name="PlayStart" Content="从头播放" Margin="0,0,0,7"/>
-                </WrapPanel>
-                <DockPanel x:Name="FolderPolicy" Margin="0,7,0,0">
-                  <TextBlock Text="同目录画质" Style="{StaticResource Small}" Margin="0,0,10,0"/>
-                  <ComboBox x:Name="FolderScene" ToolTip="仅此目录内的视频，单片偏好优先。跟随默认可取消目录规则。"/>
-                </DockPanel>
-                <TextBlock x:Name="FilePath" Margin="0,16,0,0" Style="{StaticResource Small}" Foreground="#8D9DB4"/>
-                <Button x:Name="Forget" Content="从片库中移除" Style="{StaticResource Quiet}" HorizontalAlignment="Left"
-                    Margin="0,18,0,0" ToolTip="仅移除本地索引和本片的播放记录，保留原视频文件"/>
-              </StackPanel>
-            </ScrollViewer>
-          </Border>
-        </Grid>
-      </Grid>
-      <Grid x:Name="Player" Visibility="Collapsed">
-        <Grid.RowDefinitions>
-          <RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/>
-        </Grid.RowDefinitions>
-        <DockPanel x:Name="PlayerBar" Margin="24,10,24,10">
-          <Button x:Name="Panel" Content="画质与音轨" DockPanel.Dock="Right" Margin="12,0,0,0" ToolTip="画质、补帧、轨道及实时状态"/>
-          <Button x:Name="Playlist" Content="播放列表" DockPanel.Dock="Right" Margin="12,0,0,0" ToolTip="选集 F9 · 管理列表 Shift+F9"/>
-          <ComboBox x:Name="Engine" Width="155" DockPanel.Dock="Right" ToolTip="切换播放内核    Alt + 6"/>
-          <ComboBox x:Name="SleepMode" DockPanel.Dock="Right" Width="123" Margin="0,0,12,0" ToolTip="仅关闭播放器，退出后重置。播完关闭优先于连播。"/>
-          <TextBlock x:Name="NowTitle" Text="正在播放" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
-                     FontSize="17" FontWeight="SemiBold" Margin="1,0,12,0"/>
-        </DockPanel>
-        <Grid Grid.Row="1">
-          <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-          <Grid x:Name="Viewport" Background="#020407" ClipToBounds="True" Focusable="True" FocusVisualStyle="{x:Null}">
-            <StackPanel x:Name="PlayerEmpty" VerticalAlignment="Center" HorizontalAlignment="Center" Margin="20,0">
-              <TextBlock Text="&#xE714;" FontFamily="Segoe MDL2 Assets" Foreground="{StaticResource Mint}" FontSize="31" HorizontalAlignment="Center"/>
-              <TextBlock x:Name="WaitingTitle" Text="还没有播放影片" FontSize="22" FontWeight="SemiBold" TextAlignment="Center" Margin="0,14,0,0"/>
-              <TextBlock x:Name="WaitingDetail" Text="打开文件，或将本地视频拖到这里" TextWrapping="Wrap" TextAlignment="Center"
-                         MaxWidth="430" Foreground="{StaticResource Dim}" Margin="0,9,0,18"/>
-              <Button x:Name="OpenHere" Content="选择影片" Style="{StaticResource Primary}" HorizontalAlignment="Center" MinWidth="125"/>
-            </StackPanel>
-          </Grid>
-          <Border x:Name="Drawer" Grid.Column="1" Width="303" Visibility="Collapsed" Background="#1B1D22" BorderBrush="#303239" BorderThickness="1,0,0,0">
-            <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
-              <StackPanel Margin="18,13,16,20">
-                <DockPanel>
-                  <Button x:Name="ClosePanel" DockPanel.Dock="Right" Style="{StaticResource Icon}" Content="&#xE711;" FontSize="13" MinWidth="28" ToolTip="收起"/>
-                  <TextBlock Text="画质与音轨" Style="{StaticResource Title}" FontSize="17"/>
-                </DockPanel>
-                <TextBlock x:Name="Actual" Margin="0,7,0,5" TextWrapping="Wrap" Foreground="#B0D6FF" FontSize="13" LineHeight="21"/>
-                <TextBlock x:Name="Details" Style="{StaticResource Small}" LineHeight="21" Text="等待影片"/>
-                <Border Background="#303239" Height="1" Margin="0,15,0,11"/>
-                <TextBlock Text="画质范围" FontWeight="SemiBold" Margin="0,0,0,8"/>
-                <CheckBox x:Name="Custom" Content="只为本片保存"/>
-                <TextBlock x:Name="Scope" Style="{StaticResource Small}" Margin="0,3,0,9"/>
-                <ComboBox x:Name="MorePreset" Margin="0,0,0,8"/>
-                <ComboBox x:Name="Aim" Margin="0,0,0,8" ToolTip="画面适配方式"/>
-                <UniformGrid Rows="1" Columns="2" Margin="0,0,0,8">
-                  <ComboBox x:Name="Cap" Margin="0,0,4,0" ToolTip="工作分辨率上限"/>
-                  <ComboBox x:Name="Manual" Margin="4,0,0,0" ToolTip="可变倍率上限，固定 2× 模型只运行一次"/>
-                </UniformGrid>
-                <CheckBox x:Name="AutoNeural" Content="实拍自动选择 DLSS 5" ToolTip="仅本片。使用独立窗口，关闭补帧和 HDR 转换后生效。"/>
-                  <CheckBox x:Name="QualityFirst" Content="画质优先 · 30–60fps 稳定时不预先降档"/>
-                  <CheckBox x:Name="AllowVsr" Content="自动模式按需使用 RTX VSR"/>
-                <CheckBox x:Name="AllowHdr" Content="SDR 转 RTX HDR"/>
-                <TextBlock x:Name="RtxHint" Style="{StaticResource Small}" Margin="0,5,0,13"/>
-                <TextBlock Text="AI 补帧" FontWeight="SemiBold"/>
-                <ComboBox x:Name="Motion" Margin="0,8,0,6"/>
-                <TextBlock x:Name="MotionHint" Style="{StaticResource Small}" Margin="0,0,0,10"/>
-                <Button x:Name="Retry" Content="重新按当前画面适配" Margin="0,3,0,6"/>
-                <Border Background="#303239" Height="1" Margin="0,11,0,12"/>
-                <TextBlock Text="音轨" FontWeight="SemiBold"/>
-                <ComboBox x:Name="Audio" Margin="0,8,0,8"/>
-                <TextBlock Text="字幕" FontWeight="SemiBold"/>
-                <ComboBox x:Name="Subtitle" Margin="0,8,0,7"/>
-                <Grid Margin="0,3,0,7">
-                  <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                  <TextBlock x:Name="SubDelay" Style="{StaticResource Small}" Text="字幕偏移 0 秒"/>
-                  <Button x:Name="SubMinus" Content="− 0.1" Grid.Column="1" Padding="10,4"/>
-                  <Button x:Name="SubPlus" Content="+ 0.1" Grid.Column="2" Margin="6,0,0,0" Padding="10,4"/>
-                </Grid>
-                <Grid Margin="0,0,0,8">
-                  <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                  <TextBlock x:Name="AudioDelay" Style="{StaticResource Small}" Text="音轨偏移 0 秒"/>
-                  <Button x:Name="AudioMinus" Content="− 0.1" Grid.Column="1" Padding="10,4"/>
-                  <Button x:Name="AudioPlus" Content="+ 0.1" Grid.Column="2" Margin="6,0,0,0" Padding="10,4"/>
-                </Grid>
-                <UniformGrid Rows="1" Columns="2">
-                  <Button x:Name="AttachSub" Margin="0,0,4,0" Content="外挂字幕"/>
-                  <Button x:Name="AttachAudio" Margin="4,0,0,0" Content="外挂音轨"/>
-                </UniformGrid>
-              </StackPanel>
-            </ScrollViewer>
-          </Border>
-        </Grid>
-        <StackPanel x:Name="Controls" Grid.Row="2" Margin="24,7,24,1">
-          <Grid>
-            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-            <TextBlock x:Name="Time" Text="00:00" VerticalAlignment="Center" FontFamily="Segoe UI Semibold" FontSize="13" Foreground="#D5E2F2"/>
-            <Slider x:Name="Seek" Minimum="0" Maximum="10000" Margin="14,0" Grid.Column="1"/>
-            <TextBlock x:Name="Duration" Grid.Column="2" Text="00:00" VerticalAlignment="Center" FontSize="13" Foreground="#A2B1C6"/>
-          </Grid>
-          <DockPanel Margin="0,4,0,2">
-            <StackPanel Orientation="Horizontal" DockPanel.Dock="Left">
-              <Button x:Name="Play" Style="{StaticResource Primary}" Width="44" Height="36" FontFamily="Segoe MDL2 Assets" FontSize="17" Padding="5" Content="&#xE768;" ToolTip="播放或暂停    Space"/>
-              <Button x:Name="Previous" Style="{StaticResource Icon}" Content="&#xE892;" FontSize="15" Margin="10,0,0,0" ToolTip="上一集    ["/>
-              <Button x:Name="Back" Style="{StaticResource Icon}" Content="&#xEB9E;" FontSize="15" ToolTip="后退 10 秒    ←"/>
-              <Button x:Name="Forward" Style="{StaticResource Icon}" Content="&#xEB9D;" FontSize="15" ToolTip="前进 10 秒    →"/>
-              <Button x:Name="Next" Style="{StaticResource Icon}" Content="&#xE893;" FontSize="15" ToolTip="下一集    ]"/>
-              <Border Width="1" Height="18" Background="{StaticResource Stroke}" Margin="9,0,7,0" VerticalAlignment="Center"/>
-              <Button x:Name="Mute" Style="{StaticResource Icon}" Content="&#xE767;" ToolTip="静音    M"/>
-              <Slider x:Name="Volume" Minimum="0" Maximum="100" Value="60" Width="74" Margin="5,0,0,0"/>
-              <TextBlock x:Name="VolText" Text="60" Width="29" Margin="8,0,0,0" Style="{StaticResource Small}"/>
-            </StackPanel>
-            <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
-              <ComboBox x:Name="Speed" Width="91" Margin="0,0,10,0" ToolTip="播放速度"/>
-              <ComboBox x:Name="Preset" Width="132" Margin="0,0,9,0" ToolTip="画质场景"/>
-              <Button x:Name="QuickMotion" Content="补帧  关" Padding="11,5" Margin="0,0,11,0"/>
-              <Button x:Name="Full" Style="{StaticResource Icon}" Content="&#xE740;" ToolTip="全屏    F 或双击画面；Tab 查看实时状态"/>
-            </StackPanel>
-            <Border/>
-          </DockPanel>
-          <Grid Margin="1,7,0,0" Opacity=".82">
-            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-            <TextBlock x:Name="Live" Foreground="#8D9DB4" FontSize="12" TextTrimming="CharacterEllipsis" Text="等待视频信号"/>
-            <TextBlock x:Name="Fps" Grid.Column="1" Foreground="#8D9DB4" FontSize="12" Margin="12,0,0,0"/>
-          </Grid>
-        </StackPanel>
-      </Grid>
-      <ScrollViewer x:Name="SettingsPage" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Visibility="Collapsed">
-        <StackPanel Margin="29,22,29,16" MaxWidth="1350">
-          <DockPanel Margin="0,0,0,15">
-            <TextBlock Text="设置" FontSize="24" FontWeight="SemiBold"/>
-            <TextBlock x:Name="ScreenStatus" HorizontalAlignment="Right" Style="{StaticResource Small}"/>
-          </DockPanel>
-          <Border Style="{StaticResource Card}">
-            <StackPanel>
-              <TextBlock Text="默认画质" Style="{StaticResource Title}" FontSize="18"/>
-              <TextBlock Style="{StaticResource Small}" Margin="0,6,0,12" Text="使用解码源尺寸和当前显示器物理像素等比适配。单片另存的偏好优先。"/>
-              <UniformGrid Columns="4" Rows="1" Margin="-5,0">
-                <StackPanel Margin="5,0"><TextBlock Text="画质场景" Style="{StaticResource Small}" Margin="1,0,0,6"/><ComboBox x:Name="DefaultScene"/></StackPanel>
-                <StackPanel Margin="5,0"><TextBlock Text="工作目标" Style="{StaticResource Small}" Margin="1,0,0,6"/><ComboBox x:Name="DefaultAim"/></StackPanel>
-                <StackPanel Margin="5,0"><TextBlock Text="目标上限" Style="{StaticResource Small}" Margin="1,0,0,6"/><ComboBox x:Name="DefaultCap"/></StackPanel>
-                <StackPanel Margin="5,0"><TextBlock Text="倍率上限" Style="{StaticResource Small}" Margin="1,0,0,6"/><ComboBox x:Name="DefaultManual"/></StackPanel>
-              </UniformGrid>
-              <TextBlock x:Name="PolicyNote" Style="{StaticResource Small}" Margin="0,13,0,8"/>
-              <WrapPanel>
-                <CheckBox x:Name="DefaultNeural" Content="实拍自动选择 DLSS 5" ToolTip="低帧率 SDR 实拍，使用独立窗口。需要本机 ReShade 组件，会改变画面风格。"/>
-              <CheckBox x:Name="DefaultQualityFirst" Content="画质优先 · 30–60fps 稳定时不预先降档"/>
-                  <CheckBox x:Name="DefaultVsr" Content="自动模式按需使用 RTX VSR"/>
-                <CheckBox x:Name="DefaultHdr" Content="SDR 转 RTX HDR"/>
-                <CheckBox x:Name="AutoNext" Content="自动连播下一集"/>
-                <CheckBox x:Name="ChapterSkip" Content="跳过片头片尾" ToolTip="根据 OP、ED、片头、片尾等章节名判断，反斜杠键可切换。"/>
 
-              </WrapPanel>
-              <DockPanel Margin="0,10,0,0">
-                <TextBlock Text="本地播放" VerticalAlignment="Center" Margin="0,0,14,0"/>
-                <ComboBox x:Name="BufferMode" Width="160"/>
-                <TextBlock Text="重开视频生效。NVDEC 直解可能增加显存，异常时选原版兼容。" Style="{StaticResource Small}" Margin="12,0,0,0"/>
-              </DockPanel>
-              <TextBlock x:Name="DefaultHint" Style="{StaticResource Small}" Margin="0,7,0,12"/>
-              <DockPanel>
-                <TextBlock Text="默认补帧" VerticalAlignment="Center" Margin="0,0,14,0"/>
-                <ComboBox x:Name="DefaultMotion" Width="142"/>
-                <TextBlock x:Name="DefaultMotionHint" Style="{StaticResource Small}" Margin="16,0,0,0"/>
-              </DockPanel>
-            </StackPanel>
-          </Border>
-          <Border Style="{StaticResource Card}" Margin="0,14,0,0">
-            <StackPanel>
-              <DockPanel>
-                <Button x:Name="Check" Content="重新检测" DockPanel.Dock="Right"/>
-                <TextBlock Text="播放内核与设备" Style="{StaticResource Title}" FontSize="18"/>
-              </DockPanel>
-              <TextBlock x:Name="KernelStatus" TextWrapping="Wrap" FontSize="14" Foreground="{StaticResource Mint}" Margin="0,8,0,5"/>
-              <TextBlock x:Name="DeviceStatus" Style="{StaticResource Small}" LineHeight="22"/>
-              <WrapPanel Margin="0,12,0,0">
-                <Button x:Name="Manage" Content="获取或修复内核" Margin="0,0,9,5"/>
-                <Button x:Name="Bind" Content="指定本地 mpv.exe" Margin="0,0,9,5"/>
-                <Button x:Name="AddMotion" Content="获取 AI 补帧" Margin="0,0,9,5"/>
-                <Button x:Name="Import" Content="导入本机扩展" Margin="0,0,9,5"/>
-                <Button x:Name="ImportShaders" Content="导入本机着色器" Margin="0,0,9,5"/>
-                <Button x:Name="SwitchCore" Content="使用官方内核" Margin="0,0,9,5"/>
-              </WrapPanel>
-              <TextBlock x:Name="LocalHint" Style="{StaticResource Small}" Margin="0,8,0,0"/>
-            </StackPanel>
-          </Border>
-          <Border Style="{StaticResource Card}" Margin="0,14,0,0">
-            <StackPanel>
-              <DockPanel>
-                <Button x:Name="AddWallpaper" Content="导入本地壁纸" DockPanel.Dock="Right"/>
-                <CheckBox x:Name="Rotate" Content="每 30 秒切换" DockPanel.Dock="Right"/>
-                <TextBlock Text="首页壁纸" Style="{StaticResource Title}" FontSize="18"/>
-              </DockPanel>
-              <ScrollViewer MaxHeight="270" VerticalScrollBarVisibility="Auto" Margin="0,13,0,0">
-                <WrapPanel x:Name="Walls"/>
-              </ScrollViewer>
-              <TextBlock x:Name="WallHint" Style="{StaticResource Small}" Margin="0,5,0,0"/>
-            </StackPanel>
-          </Border>
-          <Border Style="{StaticResource Card}" Margin="0,14,0,0">
+        <StackPanel DockPanel.Dock="Bottom">
+          <Border Style="{DynamicResource Rule}" Margin="8,6,8,8"/>
+          <Button x:Name="ToSettings" Style="{DynamicResource Nav}" ToolTip="设置">
             <DockPanel>
-              <Button x:Name="Guide" Content="使用说明" DockPanel.Dock="Right"/>
-              <Button x:Name="License" Content="开源许可" Margin="0,0,10,0" DockPanel.Dock="Right"/>
-              <StackPanel>
-                <TextBlock Text="Aurora Player   0.5.0" FontSize="16" FontWeight="SemiBold"/>
-                <TextBlock Text="片库、播放偏好与缓存均保存在程序旁的 data 目录。" Style="{StaticResource Small}" Margin="0,6,0,0"/>
-              </StackPanel>
+              <TextBlock Text="&#xE713;" Tag="icon" Style="{DynamicResource Glyph}" Width="20" FontSize="15" Margin="0,0,12,0"/>
+              <TextBlock Text="设置" Tag="label" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
             </DockPanel>
-          </Border>
+          </Button>
+          <DockPanel x:Name="SideFooter" Margin="13,10,6,4" Tag="label">
+            <Ellipse x:Name="SideSignal" Width="7" Height="7" Fill="{DynamicResource Ink.4}" VerticalAlignment="Center" Margin="0,0,10,0"/>
+            <TextBlock x:Name="SideStatus" Style="{DynamicResource Caption}" Text="正在检查播放环境"/>
+          </DockPanel>
         </StackPanel>
-      </ScrollViewer>
-    </Grid>
-    <DockPanel x:Name="Status" LastChildFill="True" Grid.Row="2" Margin="28,6,28,11" Height="21">
-      <TextBlock x:Name="Badge" DockPanel.Dock="Right" Margin="20,0,0,0" FontSize="12" Foreground="#8D9DB4" VerticalAlignment="Center"/>
-      <Ellipse x:Name="Signal" Width="6" Height="6" Fill="{StaticResource Mint}" Margin="0,1,10,0"/>
-      <TextBlock x:Name="Notice" FontSize="13" Foreground="#A2B1C6" VerticalAlignment="Center" Text="正在读取本地设置…" TextTrimming="CharacterEllipsis"/>
-    </DockPanel>
-    <Grid x:Name="ProbeSlot" Grid.Row="1" Width="72" Height="40" HorizontalAlignment="Left" VerticalAlignment="Top" IsHitTestVisible="False" Visibility="Hidden"/>
-    <Grid x:Name="NetworkPane" Visibility="Collapsed" Grid.RowSpan="3" Background="#C4000811">
-      <Border Width="598" Background="#1B1D22" CornerRadius="16" Padding="27,21" BorderBrush="#36465C" BorderThickness="1" VerticalAlignment="Center" MaxHeight="{Binding ActualHeight,ElementName=Root}">
-        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-          <StackPanel Margin="0,0,7,0">
-            <StackPanel.Resources>
-              <Style TargetType="PasswordBox">
-                <Setter Property="Background" Value="#0C1523"/><Setter Property="Foreground" Value="#D5E2F2"/>
-                <Setter Property="CaretBrush" Value="#B0D6FF"/><Setter Property="BorderBrush" Value="#36465C"/>
-                <Setter Property="MaxLength" Value="65536"/><Setter Property="Padding" Value="10,7"/>
-              </Style>
-            </StackPanel.Resources>
-            <DockPanel>
-              <Button x:Name="CloseStream" DockPanel.Dock="Right" Style="{StaticResource Icon}" FontSize="14" Content="&#xE711;" ToolTip="关闭并清空输入"/>
-              <TextBlock Text="网络播放" FontSize="24" FontWeight="SemiBold"/>
+
+        <ScrollViewer x:Name="SideScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+          <StackPanel>
+            <Button x:Name="ToHome" Style="{DynamicResource Nav}" ToolTip="首页">
+              <DockPanel>
+                <TextBlock Text="&#xE80F;" Tag="icon" Style="{DynamicResource Glyph}" Width="20" FontSize="15" Margin="0,0,12,0"/>
+                <TextBlock Text="首页" Tag="label" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+              </DockPanel>
+            </Button>
+            <Button x:Name="ToLibrary" Style="{DynamicResource Nav}" ToolTip="全部影片">
+              <DockPanel>
+                <TextBlock Text="&#xE8B2;" Tag="icon" Style="{DynamicResource Glyph}" Width="20" FontSize="15" Margin="0,0,12,0"/>
+                <TextBlock x:Name="SideCountAll" Tag="count" DockPanel.Dock="Right" Style="{DynamicResource Caption}" Margin="8,0,2,0"/>
+                <TextBlock Text="全部影片" Tag="label" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+              </DockPanel>
+            </Button>
+            <Button x:Name="ToPlayer" Style="{DynamicResource Nav}" ToolTip="正在播放">
+              <DockPanel>
+                <TextBlock Text="&#xE768;" Tag="icon" Style="{DynamicResource Glyph}" Width="20" FontSize="15" Margin="0,0,12,0"/>
+                <Ellipse x:Name="SidePlaying" Tag="count" DockPanel.Dock="Right" Width="7" Height="7" Margin="8,0,4,0"
+                         Fill="{DynamicResource Ok}" VerticalAlignment="Center" Visibility="Collapsed"/>
+                <TextBlock Text="正在播放" Tag="label" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+              </DockPanel>
+            </Button>
+
+            <TextBlock Text="我的片库" Tag="section" Style="{DynamicResource Section}"/>
+            <Button x:Name="SideResume" Style="{DynamicResource Nav}" ToolTip="继续观看">
+              <DockPanel>
+                <TextBlock Text="&#xE823;" Tag="icon" Style="{DynamicResource Glyph}" Width="20" FontSize="15" Margin="0,0,12,0"/>
+                <TextBlock x:Name="SideCountResume" Tag="count" DockPanel.Dock="Right" Style="{DynamicResource Caption}" Margin="8,0,2,0"/>
+                <TextBlock Text="继续观看" Tag="label" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+              </DockPanel>
+            </Button>
+            <Button x:Name="SideFavorites" Style="{DynamicResource Nav}" ToolTip="收藏">
+              <DockPanel>
+                <TextBlock Text="&#xEB51;" Tag="icon" Style="{DynamicResource Glyph}" Width="20" FontSize="15" Margin="0,0,12,0"/>
+                <TextBlock x:Name="SideCountFavorites" Tag="count" DockPanel.Dock="Right" Style="{DynamicResource Caption}" Margin="8,0,2,0"/>
+                <TextBlock Text="收藏" Tag="label" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+              </DockPanel>
+            </Button>
+            <Button x:Name="SideSeen" Style="{DynamicResource Nav}" ToolTip="已看">
+              <DockPanel>
+                <TextBlock Text="&#xE930;" Tag="icon" Style="{DynamicResource Glyph}" Width="20" FontSize="15" Margin="0,0,12,0"/>
+                <TextBlock x:Name="SideCountSeen" Tag="count" DockPanel.Dock="Right" Style="{DynamicResource Caption}" Margin="8,0,2,0"/>
+                <TextBlock Text="已看" Tag="label" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+              </DockPanel>
+            </Button>
+
+            <DockPanel Tag="section" Margin="0,12,0,2">
+              <Button x:Name="SideAddFolder" DockPanel.Dock="Right" Style="{DynamicResource IconQuiet}" Content="&#xE710;" FontSize="11"
+                      MinWidth="26" MinHeight="26" Margin="0,0,4,0" Foreground="{DynamicResource Ink.3}" ToolTip="导入文件夹"/>
+              <TextBlock Text="文件夹" Style="{DynamicResource Section}" Margin="12,6,12,6"/>
             </DockPanel>
-            <TextBlock Text="支持 HTTP(S) 直链、HLS 和猫抓 mpv:// 模板。仅打开可信且有权观看的内容。" Style="{StaticResource Small}" Margin="0,7,0,14" TextWrapping="Wrap"/>
-            <TextBlock Text="视频地址或猫抓链接" Margin="0,0,0,6"/>
-            <PasswordBox x:Name="StreamInput" AutomationProperties.Name="视频地址或猫抓链接"/>
-            <TextBlock Text="分离音轨（可选）" Margin="0,12,0,6"/>
-            <PasswordBox x:Name="AudioInput" AutomationProperties.Name="独立音轨地址"/>
-            <TextBlock Text="输入已遮挡，不写入片库。播放中再次提交纯音频链接可挂载音轨。" Style="{StaticResource Small}" Margin="0,6,0,11" TextWrapping="Wrap"/>
-            <DockPanel>
-              <TextBox x:Name="ResumeAlias" DockPanel.Dock="Right" Width="194" MaxLength="64" Padding="9,6" CaretBrush="White" Foreground="White" Background="#0C1523" BorderBrush="#36465C" AutomationProperties.Name="跨次续播代号"/>
-              <StackPanel>
-                <TextBlock Text="续播代号（可选）"/>
-                <TextBlock Text="重开后填相同代号。仅保存摘要和进度。" Style="{StaticResource Small}" Margin="0,3,0,0"/>
-              </StackPanel>
-            </DockPanel>
-            <Border BorderBrush="#303239" BorderThickness="0,1,0,0" Margin="0,15,0,11" Padding="0,12,0,0">
-              <StackPanel>
-                <DockPanel>
-                  <Button x:Name="ResolveStream" DockPanel.Dock="Right" Content="解析网页" Padding="11,5" Margin="8,0,0,0" ToolTip="用自备的 yt-dlp 获取公开页面的备选画质和音轨"/>
-                  <Button x:Name="BindResolver" DockPanel.Dock="Right" Content="选择工具" Padding="11,5"/>
-                  <TextBlock x:Name="ResolverHint" VerticalAlignment="Center" Style="{StaticResource Small}" TextWrapping="Wrap"/>
-                </DockPanel>
-                <ComboBox x:Name="StreamVariants" Visibility="Collapsed" Margin="0,9,0,0"/>
-              </StackPanel>
-            </Border>
-            <TextBlock x:Name="NetworkNote" Foreground="#B0D6FF" FontSize="13" TextWrapping="Wrap" Margin="0,1,0,12"/>
-            <DockPanel>
-              <Button x:Name="StartStream" DockPanel.Dock="Right" Content="开始播放" Style="{StaticResource Primary}" Margin="14,0,0,0"/>
-              <ComboBox x:Name="StreamEngine" VerticalAlignment="Center" MinWidth="208" HorizontalAlignment="Left" SelectedIndex="0">
-                <ComboBoxItem Content="跟随当前内核或猫抓指定"/>
-                <ComboBoxItem Content="常规内核"/>
-                <ComboBoxItem Content="本机 ReShade"/>
-              </ComboBox>
-            </DockPanel>
+            <StackPanel x:Name="SideFolders"/>
+            <TextBlock x:Name="SideFoldersEmpty" Tag="label" Style="{DynamicResource Caption}" Margin="12,4,8,8" TextWrapping="Wrap"
+                       TextTrimming="None" Text="导入的文件夹会显示在这里"/>
           </StackPanel>
         </ScrollViewer>
-      </Border>
-    </Grid>
-    <Grid x:Name="Setup" Visibility="Collapsed" Grid.RowSpan="3" Background="#BF03060D">
-      <Border Background="#1B1D22" CornerRadius="16" Padding="30,25" BorderBrush="#36465C" BorderThickness="1" Width="575" VerticalAlignment="Center">
-        <StackPanel>
-          <DockPanel>
-            <Button x:Name="CancelSetup" Content="&#xE711;" Style="{StaticResource Icon}" FontSize="14" DockPanel.Dock="Right" ToolTip="返回"/>
-            <TextBlock x:Name="SetupTitle" Text="准备播放内核" FontSize="24" FontWeight="SemiBold"/>
-          </DockPanel>
-          <TextBlock Text="mpv 0.42.0    /    Windows x64    /    62.6 MiB" Foreground="{StaticResource Mint}" FontSize="15" Margin="0,14,0,9"/>
-          <TextBlock Text="点击下载后，Aurora 会从 mpv 官方 GitHub 发行页获取固定版本，仅提取 mpv.exe 到程序目录。安装前会检查压缩包和程序的 SHA-256。影片和设置留在本机。"
-                     TextWrapping="Wrap" LineHeight="23" Foreground="#D5E2F2"/>
-          <TextBlock Text="mpv 及内置 FFmpeg 遵循各自的开源许可，详情见随包 NOTICE。可改用官方离线 ZIP，也可自行选择可信的 mpv.exe。" Style="{StaticResource Small}" LineHeight="21" Margin="0,11,0,8"/>
-          <TextBox x:Name="SetupUrl" IsReadOnly="True" Background="#0C1523" Foreground="#A2B1C6" Padding="10,8" BorderThickness="0" FontSize="12" TextWrapping="Wrap"/>
-          <ProgressBar x:Name="Progress" Foreground="{StaticResource Mint}" Background="#303239" BorderThickness="0" Height="5" Margin="0,17,0,10" Maximum="100"/>
-          <TextBlock x:Name="SetupNote" Style="{StaticResource Small}" Margin="0,0,0,15"/>
-          <WrapPanel>
-            <Button x:Name="GetMpv" Style="{StaticResource Primary}" Content="下载并校验" Margin="0,0,9,0"/>
-            <Button x:Name="ImportZip" Content="导入离线 ZIP" Margin="0,0,9,0"/>
-            <Button x:Name="LocalMpv" Content="选择 mpv.exe"/>
-          </WrapPanel>
-        </StackPanel>
-      </Border>
-    </Grid>
+      </DockPanel>
+    </Border>
+
+    <Border x:Name="Sheet" Grid.Column="1" Margin="0,8,8,8" CornerRadius="14" Background="{DynamicResource Bg.Canvas}"
+            BorderBrush="{DynamicResource Line}" BorderThickness="1" SnapsToDevicePixels="True">
+      <Grid>
+        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+        <Grid x:Name="Header" Height="64" Margin="26,0,16,0">
+          <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+          <TextBlock x:Name="PageTitle" Style="{DynamicResource Title}" FontSize="21" MaxWidth="280" Text="首页" Margin="0,0,20,1"/>
+          <Border x:Name="SearchBox" Grid.Column="1" Height="36" MaxWidth="440" Margin="12,0" CornerRadius="18"
+                  Background="{DynamicResource Field.Bg}" BorderBrush="{DynamicResource Line}" BorderThickness="1">
+            <Grid x:Name="SearchArea" Margin="14,0,6,0">
+              <TextBlock Text="&#xE721;" Style="{DynamicResource Glyph}" FontSize="13" Foreground="{DynamicResource Ink.3}" HorizontalAlignment="Left"/>
+              <TextBlock x:Name="SearchHint" Text="搜索片库" Margin="25,0,0,1" FontSize="13" Foreground="{DynamicResource Ink.3}"
+                         VerticalAlignment="Center" IsHitTestVisible="False" TextTrimming="CharacterEllipsis"/>
+              <TextBox x:Name="Search" Style="{DynamicResource BareText}" Margin="23,0,56,0" FontSize="13" ToolTip="按 Ctrl + K 搜索"/>
+              <Border x:Name="SearchKey" Style="{DynamicResource Kbd}" HorizontalAlignment="Right" Margin="0,0,5,0" IsHitTestVisible="False">
+                <TextBlock Text="Ctrl K"/>
+              </Border>
+              <Button x:Name="ClearSearch" Style="{DynamicResource IconQuiet}" Content="&#xE711;" FontSize="10" MinWidth="26" MinHeight="26"
+                      HorizontalAlignment="Right" Visibility="Collapsed" ToolTip="清空搜索"/>
+            </Grid>
+          </Border>
+          <StackPanel x:Name="HeaderTools" Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+            <Button x:Name="ThemeToggle" Style="{DynamicResource Icon}" Content="&#xE706;" ToolTip="切换为浅色" Margin="0,0,8,0"/>
+            <Button x:Name="ImportTop" Style="{DynamicResource Icon}" Content="&#xE8F4;" ToolTip="导入文件夹，会一并扫描子目录" Margin="0,0,8,0"/>
+            <Button x:Name="Network" ToolTip="粘贴网络直链或猫抓模板    Ctrl + L" Margin="0,0,8,0" Padding="13,0">
+              <StackPanel Orientation="Horizontal">
+                <TextBlock Text="&#xE71B;" Style="{DynamicResource Glyph}" FontSize="14"/>
+                <TextBlock x:Name="NetworkLabel" Text="网络" Margin="7,0,0,0" VerticalAlignment="Center"/>
+              </StackPanel>
+            </Button>
+            <Button x:Name="Open" Style="{DynamicResource Primary}" ToolTip="打开本地视频    Ctrl + O">
+              <StackPanel Orientation="Horizontal">
+                <TextBlock Text="&#xE710;" Style="{DynamicResource Glyph}" FontSize="12" Margin="0,0,8,0"/>
+                <TextBlock Text="打开影片" VerticalAlignment="Center"/>
+              </StackPanel>
+            </Button>
+          </StackPanel>
+        </Grid>
+
+        <Grid x:Name="Pages" Grid.Row="1"/>
+
+        <DockPanel x:Name="Status" Grid.Row="2" Height="30" Margin="26,0,18,2" LastChildFill="True">
+          <TextBlock x:Name="Badge" DockPanel.Dock="Right" Margin="20,0,0,0" FontSize="12" Foreground="{DynamicResource Ink.3}" VerticalAlignment="Center"/>
+          <Ellipse x:Name="Signal" Width="6" Height="6" Fill="{DynamicResource Accent}" Margin="0,1,10,0" VerticalAlignment="Center"/>
+          <TextBlock x:Name="Notice" FontSize="12.5" Foreground="{DynamicResource Ink.2}" VerticalAlignment="Center"
+                     Text="正在读取本地设置…" TextTrimming="CharacterEllipsis"/>
+        </DockPanel>
+      </Grid>
+    </Border>
+
+    <Grid x:Name="ProbeSlot" Grid.Column="1" Width="72" Height="40" HorizontalAlignment="Left" VerticalAlignment="Top"
+          IsHitTestVisible="False" Visibility="Hidden"/>
+    <Grid x:Name="Overlays" Grid.ColumnSpan="2"/>
   </Grid>
 </Window>

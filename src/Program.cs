@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
@@ -20,9 +21,9 @@ using Microsoft.Win32;
 [assembly:AssemblyTitle("Aurora Player")]
 [assembly:AssemblyProduct("Aurora Player")]
 [assembly:AssemblyDescription("极光放映室 · 本地与网络播放 · 自适应画质增强")]
-[assembly:AssemblyInformationalVersion("0.5.1")]
-[assembly:AssemblyVersion("0.5.1.0")]
-[assembly:AssemblyFileVersion("0.5.1.0")]
+[assembly:AssemblyInformationalVersion("0.5.2")]
+[assembly:AssemblyVersion("0.5.2.0")]
+[assembly:AssemblyFileVersion("0.5.2.0")]
 [assembly:AssemblyCopyright("Aurora Player contributors, GPL-3.0-or-later")]
 
 namespace Aurora
@@ -107,11 +108,52 @@ namespace Aurora
         string loadNote;
         readonly string[] pageNames={"Home","LibraryPage","Player","SettingsPage"};
         readonly string[] navNames={"ToHome","ToLibrary","ToPlayer","ToSettings"};
+        // Each src/ui/*.xaml root owns its own name scope; Find looks through the
+        // window and every fragment, and caches the result.
+        internal static readonly string[] PageParts={"Home","Library","Player","Settings"};
+        readonly List<FrameworkElement> scopes=new List<FrameworkElement>();
+        readonly Dictionary<string,object> named=new Dictionary<string,object>(StringComparer.Ordinal);
         public T Find<T>(string name) where T:class
         {
-            var item=Window.FindName(name) as T;
-            if (item==null) throw new InvalidOperationException("控件缺失 " + name);
-            return item;
+            object item;
+            if(!named.TryGetValue(name,out item))
+            {
+                item=Window.FindName(name);
+                for(int i=0;item==null && i<scopes.Count;i++) item=scopes[i].FindName(name);
+                if(item!=null) named[name]=item;
+            }
+            var result=item as T;
+            if (result==null) throw new InvalidOperationException("控件缺失 " + name);
+            return result;
+        }
+        static object LoadPart(string name)
+        {
+            using (var xaml=Assembly.GetExecutingAssembly().GetManifestResourceStream("Aurora."+name+".xaml"))
+            {
+                if(xaml==null) throw new InvalidOperationException("界面资源缺失 "+name);
+                return XamlReader.Load(xaml);
+            }
+        }
+        // Shared by the app and test/UiChecks.cs. The theme must already be merged
+        // into Application.Resources because fragments resolve styles while loading.
+        internal static Window LoadUi(List<FrameworkElement> roots)
+        {
+            var window=(Window)LoadPart("Main");
+            var pages=(Grid)window.FindName("Pages");
+            foreach(string part in PageParts)
+            {
+                var root=(FrameworkElement)LoadPart(part);
+                pages.Children.Add(root); roots.Add(root);
+            }
+            var dialogs=(FrameworkElement)LoadPart("Dialogs");
+            ((Grid)window.FindName("Overlays")).Children.Add(dialogs); roots.Add(dialogs);
+            return window;
+        }
+        // Selected state for Nav, Chip, Seg, CardButton and plain buttons.
+        static void Mark(Control control,bool on) { control.Tag=on?"on":null; }
+        void Chrome(bool enabled)
+        {
+            El("Pages").IsEnabled=enabled; El("Header").IsEnabled=enabled; El("Sidebar").IsEnabled=enabled;
         }
         Button Btn(string name) { return Find<Button>(name); }
         ComboBox Combo(string name) { return Find<ComboBox>(name); }
@@ -126,8 +168,9 @@ namespace Aurora
             var brush=(Brush)new BrushConverter().ConvertFromString(value);
             brush.Freeze(); return brush;
         }
-        static readonly Brush Mint=Color("#A2CEFF"), Muted=Color("#A2B1C6"), Light=Color("#F3F6FC"),
-            Transparent=Brushes.Transparent, SelectedBg=Color("#263750"), Level=Color("#1B1D22");
+        // Theme colours are DynamicResource keys (Theme.cs). Only fixed colours that sit
+        // on top of images or video may be built here.
+        static readonly Brush Transparent=Brushes.Transparent;
         public void Report(string msg)
         {
             if (closing) return;
@@ -141,8 +184,6 @@ namespace Aurora
         public Shell(string[] args)
         {
             startup=args;
-            using (var xaml=Assembly.GetExecutingAssembly().GetManifestResourceStream("Aurora.Main.xaml"))
-                Window=(Window)XamlReader.Load(xaml);
             bool fresh=!File.Exists(Files.StatePath) && !File.Exists(Files.StatePath+".bak");
             State=Library.Load(Files.StatePath,out loadNote);
             if(fresh && PrivateImport.NeuralReady && NeuralPolicy.Enabled())
@@ -150,15 +191,17 @@ namespace Aurora
                 State.Defaults.NeuralMode=1;
                 State.Defaults.Aim=Aim.Screen;
             }
+            InstallTheme();
+            Window=LoadUi(scopes);
+            Palette.Scope(El("Player"),darkScope);
+            Microsoft.Win32.SystemEvents.UserPreferenceChanged+=PreferenceChanged;
             var area=SystemParameters.WorkArea;
             Window.Width=Math.Max(Window.MinWidth,Math.Min(area.Width,State.WindowW));
             Window.Height=Math.Max(Window.MinHeight,Math.Min(area.Height,State.WindowH));
             if (State.Maximized) Window.WindowState=WindowState.Maximized;
             Window.SourceInitialized+=(s,e)=>{
                 hwnd=new WindowInteropHelper(Window).Handle;
-                int on=1, caption=0x00151211;
-                DwmSetWindowAttribute(hwnd,20,ref on,4);
-                DwmSetWindowAttribute(hwnd,35,ref caption,4);
+                UpdateCaption();
             };
             foreach (var h in hosts)
             {
@@ -169,9 +212,11 @@ namespace Aurora
             Player=new Playback(State, n=>{hosts[n].Visibility=Visibility.Visible; Window.UpdateLayout();return hosts[n].Hwnd;}, SwitchHost, PlaybackScreen, Report);
             for (int i=0;i<navNames.Length;i++)
             {
-                string page=pageNames[i]; On(navNames[i],()=>Navigate(page));
+                string page=pageNames[i];
+                On(navNames[i],()=>{ if(page=="LibraryPage") ShowLibrary(0,null); else Navigate(page); });
             }
-            LinkMedia(); LinkSettings(); LinkControls(); LinkStreams(); LinkViewport(); LinkDailyKeys();
+            LinkMedia(); LinkHome(); LinkSettings(); LinkSettingsPage(); LinkControls(); LinkStreams(); LinkViewport(); LinkDailyKeys(); LinkSidebar();
+            PaintThemeToggle();
             Window.PreviewKeyDown+=Keys;
             Window.Closing+=(s,e)=>Shutdown();
             Window.Loaded+=async (s,e)=>await Safe(Initialize);
@@ -216,16 +261,14 @@ namespace Aurora
             }
             else if (Profile==null) Report("首次使用请先获取官方内核，或选择本地 mpv.exe");
         }
+        // Window-size dependent layout. Page-specific parts live next to each page.
         void Compact()
         {
-            bool small=Window.ActualHeight<685;
-            El("SearchArea").Width=Window.ActualWidth<1015?104:158;
-            Show("NetworkLabel",Window.ActualWidth>=1015);
-            Show("Quick",!small || !HasRecent());
-            if (El("Shelf").Visibility==Visibility.Visible && Window.ActualHeight<760) Show("Quick",false);
-            Text("HeroTitle").FontSize=small?32:42;
-            Text("HeroTitle").MaxWidth=Math.Max(350,Window.ActualWidth*.6);
-            Text("HeroNote").MaxWidth=Math.Min(535,Math.Max(300,Window.ActualWidth*.52));
+            SideCompact(Window.ActualWidth<1100);
+            double content=Window.ActualWidth-(sideCompact?68:232)-60;
+            Show("NetworkLabel",content>=720);
+            Show("SearchKey",Search.Text.Length==0 && content>=760);
+            CompactHome(); CompactLibrary(); CompactPlayer();
         }
         Surface PlaybackScreen()
         {
@@ -243,46 +286,71 @@ namespace Aurora
             if (index<0)
             {
                 bool external=Player.Running && Player.Session.Detached;
-                Text("WaitingTitle").Text=external ? (index==-2 ? "AI 补帧 · 流畅窗口" : "ReShade · 独立渲染") : "还没有播放影片";
+                Text("WaitingTitle").Text=external ? (index==-2 ? "AI 补帧 · 流畅窗口" : "DLSS 5 · 二次元 3D 建模与真人视频") : "还没有播放影片";
                 Text("WaitingDetail").Text=!external ? "打开文件，或将本地视频拖到这里" :
                     (index==-2 ? "为避免嵌入窗口的呈现限速，补帧开启时使用独立窗口。关闭补帧后自动返回这里。" :
-                    "视频在本机扩展的独立窗口中播放，按 F6 控制插件。Alt + 6 返回常规播放。");
+                    "独立窗口播放，放大时按需叠加超分。F6 开关插件，Alt + 6 返回常规播放。");
                 Btn("OpenHere").Content=external?"显示视频窗口":"选择影片";
             }
             if (index<0 && fullscreen) Full(false);
             else if(index>=0 && Player.ReturnToFull && !fullscreen)Full(true);
             SyncViewport();
         }
+        string returnPage="Home";
+        bool statusDark;
         public void Navigate(string page)
         {
             if (setupShown || closing) return;
             if (page!="Player" && fullscreen) Full(false);
+            string previous=Page;
             if(page=="Player" && Page!="Player")
             {
-                Find<Border>("Sky").Background=Level;
-                Find<System.Windows.Controls.Primitives.UniformGrid>("Tiles").Children.Clear();
-                bindingPage=true;
-                try { List.ItemsSource=null; results.Clear(); } finally {bindingPage=false;}
-                Find<Border>("Cover").Tag=null;
-                Find<Border>("Cover").Background=Level;
-                Find<WrapPanel>("Walls").Children.Clear();
+                // Free page images while a film plays; each page restores its own on return.
+                if(Page!=null) returnPage=Page;
+                ReleaseHome(); ReleaseLibrary(); ReleaseSettings();
                 images.Clear(); covers.Clear();
             }
             Page=page;
-            for(int i=0;i<navNames.Length;i++)
-            {
-                bool active=pageNames[i]==page;
-                Show(pageNames[i],active);
-                Btn(navNames[i]).Background=active?SelectedBg:Transparent;
-                Btn(navNames[i]).Foreground=active?Mint:Muted;
-            }
+            for(int i=0;i<pageNames.Length;i++) Show(pageNames[i],pageNames[i]==page);
+            PaintChrome();
+            PaintSidebar();
             if (page=="Home") Home();
             else if (page=="LibraryPage") RefreshList();
             else if (page=="SettingsPage") { UpdateOptions(); Wallpapers(); }
             else if (page=="Player") { UpdateOptions(); PaintStatus(); }
             Compact();
+            if(previous!=page && page!="Player") Reveal(El(page));
         }
-        void Dirty() { if(!closing) { persist.Stop(); persist.Start(); } }
+        // The player page covers the whole window: no sidebar, no top bar, no canvas inset.
+        void PaintChrome()
+        {
+            bool player=Page=="Player";
+            Show("Sidebar",!player);
+            Show("Header",!player);
+            var sheet=Find<Border>("Sheet");
+            sheet.Margin=player?new Thickness(0):new Thickness(0,8,8,8);
+            sheet.CornerRadius=new CornerRadius(player?0:14);
+            sheet.BorderThickness=new Thickness(player?0:1);
+            sheet.SetResourceReference(Border.BackgroundProperty,player?"Bg.Player":"Bg.Canvas");
+            if(statusDark!=player)
+            {
+                statusDark=player;
+                Palette.Scope(El("Status"),player?darkScope:null);
+            }
+            PaintTitle();
+            UpdateCaption();
+        }
+        void PaintTitle()
+        {
+            string title="首页";
+            if(Page=="LibraryPage")
+                title=folderScope!=null ? FolderLabel(folderScope) : new[]{"全部影片","继续观看","收藏","已看","未看"}[Math.Max(0,Math.Min(4,filter))];
+            else if(Page=="SettingsPage") title="设置";
+            else if(Page=="Player") title="正在播放";
+            Text("PageTitle").Text=title;
+            Text("PageTitle").ToolTip=Page=="LibraryPage" && folderScope!=null ? folderScope : null;
+        }
+        void Dirty() { if(!closing) { persist.Stop(); persist.Start(); sideDirty=true; } }
         void Save()
         {
             if (!fullscreen)
@@ -304,6 +372,7 @@ namespace Aurora
         {
             if (closing) return;
             closing=true; tick.Stop(); persist.Stop(); click.Stop(); ReleasePointer(); streams.Clear(); ClearStreamInput();
+            Microsoft.Win32.SystemEvents.UserPreferenceChanged-=PreferenceChanged;
             if (acquisition!=null) acquisition.Cancel();
             Player.Dispose(); Save();
         }
@@ -320,6 +389,8 @@ namespace Aurora
             try
             {
                 var now=clock.Elapsed.TotalSeconds;
+                if(sideDirty || sidePlaying!=Player.Running) PaintSidebar();
+                else if(Page!="Player")PaintSideStatus();
                 if(sleepUntil>0 && now>=sleepUntil && !installing && !Player.Busy && !Checking && !openingStream && !localOpening)
                 {
                     sleepUntil=0;Window.Close();return;
@@ -341,7 +412,7 @@ namespace Aurora
                 if (Ready && !Checking && !installing && !Player.Busy && !setupShown && !openingStream && streams.Count>0)
                 {
                     if(Profile==null) { ShowSetup(); return; }
-                    await OpenStream(streams.Dequeue(),null,"",null,true);
+                    await OpenCapture(streams.Dequeue());
                 }
                 if(queuedFiles!=null && Ready && !Checking && !installing && !Player.Busy && !setupShown && !openingStream && !localOpening)
                 {
@@ -354,7 +425,9 @@ namespace Aurora
                 {
                     bool focus = (Window.IsActive && Page=="Player" && Window.WindowState!=WindowState.Minimized)
                                 || Display.Foreground(Player.Session.Id);
+                    var previousSession=Player.Session;
                     await Player.Tick(focus);
+                    if(!closing && previousSession!=Player.Session)UpdateOptions();
                     if (closing) return;
                     var inputSession=Player.Session;
                     for(int i=0;i<8 && Player.Session==inputSession && !Player.Busy;i++)

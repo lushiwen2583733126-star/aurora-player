@@ -21,13 +21,16 @@ namespace Aurora
             "aid","sid","audio-delay","sub-delay","seekable","path","vo-configured","fullscreen","loop-file","sub-visibility",
             "user-data/mpv/console/open","user-data/aurora-hold","video-rotate","video-zoom","keepaspect",
             "sub-scale","sub-pos","secondary-sid","secondary-sub-delay","secondary-sub-visibility",
-            "video-pan-x","video-pan-y","deband","audio-pitch-correction","contrast","brightness","gamma","saturation","hue"
+            "video-pan-x","video-pan-y","deband","audio-pitch-correction","contrast","brightness","gamma","saturation","hue",
+            // Read-only, for the player chapter label. Never used by policy or rendering.
+            "chapter","chapter-list/count","chapter-metadata/by-key/title"
         };
         public Map Raw, Metrics, Action, Output, OSD;
         public Source Input;
         public double Pos, Duration, Rate, Speed, Hz, ObservedAt, GpuMs;
         public int Drops, DecDrops, Frames, Epoch, Seeks, Generated, Seen, AreaW, AreaH;
         public bool Paused, Waiting, End, HdrTarget, NeuralVerified;
+        public string NeuralDetail;
         public int FrameW, FrameH;
         public string Context, Hwdec;
         public Map Filter(string label)
@@ -97,7 +100,12 @@ namespace Aurora
         public static async Task<PlaybackSample> Read(Mpv m)
         {
             var result=new PlaybackSample(await m.Read(Keys),m.Stats);
-            result.NeuralVerified=m.Reconstruction!=null && m.Reconstruction.Verified;
+            var run=m.Reconstruction;
+            if(run!=null)
+            {
+                result.NeuralVerified=run.Verified;
+                result.NeuralDetail=run.StyleName+" · "+run.Percent+"%"+(run.Disabled?" · F6 已关闭":"");
+            }
             return result;
         }
         public void Fit(Surface d)
@@ -117,6 +125,12 @@ namespace Aurora
             get { return (Metrics.Yes("cfl") ? " + CfL" : "") + (Metrics.Yes("ssim") ? " + SSim" : "")
                         + (Metrics.Yes("detail") ? " + 细节" : ""); }
         }
+        public bool NeuralScaleActive(Plan p)
+        {
+            if(!p.NeuralScale || !Metrics.Yes("film"))return false;
+            var shaders=Raw.Seq("glsl-shaders").ToArray();
+            return shaders.Length==1 && Files.Same(shaders[0] as string,Path.Combine(Files.Shaders,p.NeuralShader));
+        }
         public bool Verified(Plan p)
         {
             if (p == null) return false;
@@ -133,7 +147,8 @@ namespace Aurora
                         Math.Abs(Output.Int("h") - Input.Height*p.Scale) < 2 &&
                         (!p.Hdr || (pars.Yes("nvidia-true-hdr") && IsHdr(Output))) &&
                         Filter("AuroraVfg") == null;
-                case Route.Neural: return NeuralVerified && vf==null && Filter("AuroraVfg")==null;
+                case Route.Neural: return NeuralVerified && vf==null && Filter("AuroraVfg")==null &&
+                    (p.NeuralScale ? NeuralScaleActive(p) : !Raw.Seq("glsl-shaders").Any());
                 case Route.LocalShader:return vf==null && Metrics.Int("local_shader")==p.ManualShader && p.ManualShader!=0;
                 case Route.Clean: return vf == null && Metrics.Str("art") == "clean";
                 case Route.Art: return vf == null && Metrics.Str("art") == (p.RestoreLines ? "classic" : "art");
@@ -157,12 +172,13 @@ namespace Aurora
         internal string ModelOutput(Plan p)
         {
             if(p==null)return "检测中";
+            if(p.Route==Route.Neural)return (NeuralVerified?"DLSS 5 已求值":"DLSS 5 待核验")+
+                (p.NeuralScale?(NeuralScaleActive(p)?" + FSRCNNX "+p.NeuralModel+" · 2× 已运行":" · 超分待核验"):" · 超分未启用");
             if(!Verified(p))return "未核验 · "+p.Name;
             if(p.Route==Route.LocalShader && p.ManualShader==1)return p.Name+" · 仅锐化，无超分";
             if(p.Shader)return p.Name+" · 2× 中间层 "+(Input.W*2)+" × "+(Input.H*2);
             if(p.Route==Route.Rtx)return p.Name+" · 实测滤镜 "+Size;
             if(p.Route==Route.Motion)return p.Name+" · "+Generated+" 生成帧，无空间超分";
-            if(p.Route==Route.Neural)return "ReShade · 求值已核验（内部比例见神经状态）";
             if(p.Route==Route.Detail)return "边缘增强（不增加图像分辨率）";
             return "无AI超分 · 常规显示缩放";
         }
@@ -177,7 +193,7 @@ namespace Aurora
             string audio = tracks.Any(t=>t.Str("type")=="audio" && t.Yes("selected")) ? "已选中" :
                 tracks.Any(t=>t.Str("type")=="audio") ? "未选中" : "无音轨";
             return "Aurora 实时状态  [Tab 关闭]\n"+
-                "算法实况  "+ModelOutput(p)+"\n"+
+                "算法实况  "+ModelOutput(p)+(p!=null && p.Route==Route.Neural && NeuralDetail!=null?" · "+NeuralDetail:"")+"\n"+
                 "片源  "+source+"\n适配目标  "+PolicyTarget(p)+"\n"+
                 "内核滤镜输出  "+Size+(Rate>0?" / "+Rate.ToString("0.##")+" fps (估计)":"")+"\n"+
                 "最终可见画面  "+RenderSize+(zoom>0?" / "+zoom.ToString("0.###")+"×":"")+"    显示  "+
@@ -190,6 +206,7 @@ namespace Aurora
         public string Outcome(Plan p)
         {
             if (p == null) return "正在检测";
+            if(p.Route==Route.Neural)return ModelOutput(p);
             if (!Verified(p)) return "待核验 · " + p.Name;
             if (p.Route == Route.Rtx)
                 return p.Name + "  " + Size + "  (" + (Output.Num("w") / Input.Width).ToString("0.###") + "×)" + ExtraPasses;
@@ -252,7 +269,14 @@ namespace Aurora
         }
         public static async Task Apply(Mpv m, Plan p)
         {
-            if (m.Engine == Engine.Neural || m.Api == "basic") return;
+            if (m.Engine == Engine.Neural)
+            {
+                var files=p.NeuralScale?new[]{Path.Combine(Files.Shaders,p.NeuralShader)}:new string[0];
+                if(!files.All(File.Exists))throw new IOException("未找到 FSRCNNX 超分模型");
+                await m.Set("glsl-shaders",files);
+                return;
+            }
+            if(m.Api=="basic") return;
             await Clear(m);
             if (p.Route == Route.Rtx)
             {

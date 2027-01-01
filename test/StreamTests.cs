@@ -104,6 +104,20 @@ namespace Aurora
                   CatStream.Parse(route + "&player=" + B64("mpv-dlss5")).EngineHint == "dlss5" &&
                   CatStream.Parse(route + "&e=1").EngineHint == "lite", "engine hints");
             Check(CatStream.Parse("http://127.0.0.1:23456/video.mp4").Url != "", "loopback parsed, transport decides");
+            foreach(Scene scene in Enum.GetValues(typeof(Scene)))
+            {
+                var options=new Preferences {Scene=scene};
+                var video=CatStream.Parse("https://media.example/test.mp4");
+                Check(Shell.CaptureUsesChooser(video,options,true)==(scene==Scene.Film),"capture chooser only for explicit film scene");
+                Check(!Shell.CaptureUsesChooser(video,options,false),"missing private component must not prompt");
+                Check(Shell.CaptureDefaultHint(video)=="auto","capture follows current default, not old independent process");
+            }
+            var filmOptions=new Preferences {Scene=Scene.Film};
+            var lite=CatStream.Parse(route+"&e=1");
+            var forced=CatStream.Parse("mpv://dlss5?u="+B64(url));
+            Check(!Shell.CaptureUsesChooser(lite,filmOptions,true) && Shell.CaptureDefaultHint(lite)=="lite","explicit lite bypasses chooser");
+            Check(!Shell.CaptureUsesChooser(CatStream.Parse(audio),filmOptions,true),"audio still attaches without chooser");
+            Check(Shell.CaptureDefaultHint(forced)=="dlss5","explicit neural hint preserved");
             foreach (string suffix in new[] {"/123-1-30280.m4s?x=1","/movie.M4A","/x.opus","/get?mime=audio%2Fmp4",
                                              "/get?mime%3daudio%2Fmp4","/music.weba","/0-30251.m4s"})
                 Check(CatStream.Parse("https://media.example" + suffix).IsAudio, "audio detection");

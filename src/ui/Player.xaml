@@ -1,0 +1,435 @@
+<Grid x:Name="Player" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Visibility="Collapsed" Background="{DynamicResource Bg.Player}">
+  <!-- Always dark: Theme.cs merges the dark palette into this root's resources. -->
+  <Grid.Resources>
+    <!-- Player-only pieces. They carry no animations, so the reduced-motion swap of Theme.xaml has nothing to replace here. -->
+    <Style x:Key="PlayIsland" TargetType="Border">
+      <Setter Property="CornerRadius" Value="20"/>
+      <Setter Property="Background" Value="{DynamicResource Ctl.Base}"/>
+      <Setter Property="Padding" Value="3"/>
+      <Setter Property="MinHeight" Value="40"/>
+      <Setter Property="VerticalAlignment" Value="Center"/>
+      <Setter Property="SnapsToDevicePixels" Value="True"/>
+    </Style>
+    <Style x:Key="PlayPlate" TargetType="Border">
+      <Setter Property="CornerRadius" Value="14"/>
+      <Setter Property="Background" Value="{DynamicResource Ctl.Base}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource Line}"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="Padding" Value="14,12"/>
+      <Setter Property="SnapsToDevicePixels" Value="True"/>
+    </Style>
+    <Style x:Key="PlaySection" TargetType="TextBlock">
+      <Setter Property="FontSize" Value="12"/><Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="Foreground" Value="{DynamicResource Ink.3}"/>
+      <Setter Property="Margin" Value="4,18,0,8"/>
+    </Style>
+    <Style x:Key="PlayLabel" TargetType="TextBlock">
+      <Setter Property="FontSize" Value="12"/><Setter Property="Foreground" Value="{DynamicResource Ink.3}"/>
+      <Setter Property="Margin" Value="2,0,0,6"/>
+    </Style>
+    <Style x:Key="PlayNote" TargetType="TextBlock">
+      <Setter Property="FontSize" Value="12"/><Setter Property="Foreground" Value="{DynamicResource Ink.3}"/>
+      <Setter Property="TextWrapping" Value="Wrap"/><Setter Property="LineHeight" Value="18"/>
+    </Style>
+    <Style x:Key="PlayClock" TargetType="TextBlock">
+      <Setter Property="FontSize" Value="12.5"/><Setter Property="FontWeight" Value="Medium"/>
+      <Setter Property="Foreground" Value="{DynamicResource Ink.2}"/>
+      <Setter Property="VerticalAlignment" Value="Center"/><Setter Property="Cursor" Value="Hand"/>
+      <Style.Triggers>
+        <Trigger Property="IsMouseOver" Value="True"><Setter Property="Foreground" Value="{DynamicResource Ink.1}"/></Trigger>
+      </Style.Triggers>
+    </Style>
+
+    <!-- Pill face for wide buttons. WPF scales an oversized CornerRadius per side, so the theme's 999 draws a wide
+         button as an ellipse; 17 is half the 34 DIP control height. No animations: nothing to skip when motion is reduced. -->
+    <ControlTemplate x:Key="PlayPillFace" TargetType="Button">
+      <Grid x:Name="Shell" Background="Transparent" RenderTransformOrigin=".5,.5">
+        <Border x:Name="Frame" CornerRadius="17" Background="{TemplateBinding Background}"
+                BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"/>
+        <Border x:Name="Veil" CornerRadius="17" Background="{DynamicResource Ctl.Veil}" Visibility="Hidden"/>
+        <ContentPresenter Margin="{TemplateBinding Padding}" RecognizesAccessKey="False"
+                          HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                          VerticalAlignment="{TemplateBinding VerticalContentAlignment}"/>
+      </Grid>
+      <ControlTemplate.Triggers>
+        <Trigger Property="Tag" Value="on">
+          <Setter TargetName="Frame" Property="Background" Value="{DynamicResource Accent.Soft}"/>
+          <Setter Property="Foreground" Value="{DynamicResource Accent.Ink}"/>
+        </Trigger>
+        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Veil" Property="Visibility" Value="Visible"/></Trigger>
+        <Trigger Property="IsPressed" Value="True">
+          <Setter TargetName="Shell" Property="RenderTransform"><Setter.Value><ScaleTransform ScaleX=".97" ScaleY=".97"/></Setter.Value></Setter>
+        </Trigger>
+        <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Shell" Property="Opacity" Value=".42"/></Trigger>
+      </ControlTemplate.Triggers>
+    </ControlTemplate>
+
+    <ControlTemplate x:Key="PlayBare" TargetType="Button">
+      <Border Background="Transparent" Padding="{TemplateBinding Padding}">
+        <ContentPresenter RecognizesAccessKey="False" VerticalAlignment="Center"/>
+      </Border>
+    </ControlTemplate>
+
+    <!-- Pill drop-down: optional icon from Tag, the selection, a chevron. PlayPill opens down, PlayPillUp opens up.
+         The radius is half the 32/34 height: WPF turns an oversized CornerRadius on a wide box into an ellipse. -->
+    <ControlTemplate x:Key="PlayPillSwitch" TargetType="ToggleButton">
+      <Border CornerRadius="16" Background="{TemplateBinding Background}" SnapsToDevicePixels="True">
+        <Grid>
+          <Border x:Name="Veil" CornerRadius="16" Background="{DynamicResource Ctl.Veil}" Visibility="Hidden"/>
+          <Path x:Name="Chevron" Data="M0,0 L4,4 L8,0" Stroke="{DynamicResource Ink.3}" StrokeThickness="1.5"
+                StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,1,12,0"/>
+        </Grid>
+      </Border>
+      <ControlTemplate.Triggers>
+        <Trigger Property="IsMouseOver" Value="True">
+          <Setter TargetName="Veil" Property="Visibility" Value="Visible"/>
+          <Setter TargetName="Chevron" Property="Stroke" Value="{DynamicResource Ink.1}"/>
+        </Trigger>
+        <Trigger Property="IsChecked" Value="True">
+          <Setter TargetName="Veil" Property="Visibility" Value="Visible"/>
+          <Setter TargetName="Chevron" Property="Stroke" Value="{DynamicResource Ink.1}"/>
+        </Trigger>
+      </ControlTemplate.Triggers>
+    </ControlTemplate>
+    <DataTemplate x:Key="PlayPillText">
+      <TextBlock Text="{Binding}" FontWeight="Medium" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+    </DataTemplate>
+    <Style x:Key="PlayPill" TargetType="ComboBox">
+      <Setter Property="Foreground" Value="{DynamicResource Ink.1}"/>
+      <Setter Property="Background" Value="{DynamicResource Ctl.Base}"/>
+      <Setter Property="FontSize" Value="13"/>
+      <Setter Property="Height" Value="32"/><Setter Property="Padding" Value="12,0,28,0"/>
+      <Setter Property="VerticalAlignment" Value="Center"/><Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="ToolTipService.ShowOnDisabled" Value="True"/>
+      <Setter Property="FocusVisualStyle" Value="{DynamicResource FocusPill}"/>
+      <Setter Property="MaxDropDownHeight" Value="340"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="ComboBox">
+            <Grid x:Name="Shell">
+              <ToggleButton Focusable="False" ClickMode="Press" Background="{TemplateBinding Background}" Template="{StaticResource PlayPillSwitch}"
+                            IsChecked="{Binding IsDropDownOpen, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}"/>
+              <DockPanel IsHitTestVisible="False" Margin="{TemplateBinding Padding}">
+                <TextBlock x:Name="Icon" DockPanel.Dock="Left" Text="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}"
+                           FontFamily="{DynamicResource IconFont}" FontSize="14" Margin="0,0,8,0" VerticalAlignment="Center"/>
+                <ContentPresenter Content="{TemplateBinding SelectionBoxItem}" ContentTemplate="{StaticResource PlayPillText}" VerticalAlignment="Center"/>
+              </DockPanel>
+              <Popup x:Name="PART_Popup" IsOpen="{TemplateBinding IsDropDownOpen}" Placement="Bottom" AllowsTransparency="True"
+                     Focusable="False" PopupAnimation="None" VerticalOffset="2" HorizontalOffset="-10">
+                <Border Margin="10,2,10,16" MinWidth="{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}"
+                        Background="{DynamicResource Bg.Raised}" BorderBrush="{DynamicResource Line.Strong}" BorderThickness="1"
+                        CornerRadius="12" Padding="4">
+                  <Border.Effect><DropShadowEffect BlurRadius="24" ShadowDepth="6" Direction="270" Opacity=".3" Color="#000000"/></Border.Effect>
+                  <ScrollViewer MaxHeight="{TemplateBinding MaxDropDownHeight}" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                    <ItemsPresenter KeyboardNavigation.DirectionalNavigation="Contained"/>
+                  </ScrollViewer>
+                </Border>
+              </Popup>
+            </Grid>
+            <ControlTemplate.Triggers>
+              <Trigger Property="Tag" Value="{x:Null}"><Setter TargetName="Icon" Property="Visibility" Value="Collapsed"/></Trigger>
+              <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Shell" Property="Opacity" Value=".45"/></Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style x:Key="PlayPillUp" TargetType="ComboBox" BasedOn="{StaticResource PlayPill}">
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="Height" Value="34"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="ComboBox">
+            <Grid x:Name="Shell">
+              <ToggleButton Focusable="False" ClickMode="Press" Background="{TemplateBinding Background}" Template="{StaticResource PlayPillSwitch}"
+                            IsChecked="{Binding IsDropDownOpen, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}"/>
+              <DockPanel IsHitTestVisible="False" Margin="{TemplateBinding Padding}">
+                <TextBlock x:Name="Icon" DockPanel.Dock="Left" Text="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}"
+                           FontFamily="{DynamicResource IconFont}" FontSize="14" Margin="0,0,8,0" VerticalAlignment="Center"/>
+                <ContentPresenter Content="{TemplateBinding SelectionBoxItem}" ContentTemplate="{StaticResource PlayPillText}" VerticalAlignment="Center"/>
+              </DockPanel>
+              <Popup x:Name="PART_Popup" IsOpen="{TemplateBinding IsDropDownOpen}" Placement="Top" AllowsTransparency="True"
+                     Focusable="False" PopupAnimation="None" VerticalOffset="8" HorizontalOffset="-10">
+                <Border Margin="10,12,10,12" MinWidth="{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}"
+                        Background="{DynamicResource Bg.Raised}" BorderBrush="{DynamicResource Line.Strong}" BorderThickness="1"
+                        CornerRadius="12" Padding="4">
+                  <Border.Effect><DropShadowEffect BlurRadius="24" ShadowDepth="4" Direction="270" Opacity=".3" Color="#000000"/></Border.Effect>
+                  <ScrollViewer MaxHeight="{TemplateBinding MaxDropDownHeight}" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                    <ItemsPresenter KeyboardNavigation.DirectionalNavigation="Contained"/>
+                  </ScrollViewer>
+                </Border>
+              </Popup>
+            </Grid>
+            <ControlTemplate.Triggers>
+              <Trigger Property="Tag" Value="{x:Null}"><Setter TargetName="Icon" Property="Visibility" Value="Collapsed"/></Trigger>
+              <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Shell" Property="Opacity" Value=".45"/></Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+  </Grid.Resources>
+  <Grid.RowDefinitions>
+    <RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/>
+  </Grid.RowDefinitions>
+
+  <!-- Top bar: back, title, format badges (Controls.cs PaintBadges), then the session tools. -->
+  <DockPanel x:Name="PlayerBar" Height="50" Margin="8,0,12,0">
+    <Button x:Name="PlayerBack" DockPanel.Dock="Left" Style="{DynamicResource IconQuiet}" Content="&#xE72B;" FontSize="14" Margin="0,0,6,0" ToolTip="返回"/>
+    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+      <ComboBox x:Name="SleepMode" Style="{DynamicResource PlayPill}" Tag="&#xE708;" Width="124" Margin="0,0,8,0"
+                ToolTip="定时关闭 · 仅关闭播放器，退出后重置。播完关闭优先于连播。"/>
+      <ComboBox x:Name="Engine" Style="{DynamicResource PlayPill}" Tag="&#xE950;" Width="156" Margin="0,0,8,0" ToolTip="切换播放内核    Alt + 6"/>
+      <Button x:Name="Playlist" Template="{StaticResource PlayPillFace}" Height="32" MinHeight="32" Padding="12,0" FontSize="13" Margin="0,0,8,0" ToolTip="选集 F9 · 管理列表 Shift+F9">
+        <StackPanel Orientation="Horizontal">
+          <TextBlock Text="&#xE8FD;" Style="{DynamicResource Glyph}" FontSize="14"/>
+          <TextBlock x:Name="PlayListLabel" Text="播放列表" Margin="8,0,0,0" VerticalAlignment="Center"/>
+        </StackPanel>
+      </Button>
+      <Button x:Name="Panel" Template="{StaticResource PlayPillFace}" Height="32" MinHeight="32" Padding="12,0" FontSize="13" ToolTip="画质、补帧、轨道及实时状态">
+        <StackPanel Orientation="Horizontal">
+          <TextBlock Text="&#xE9E9;" Style="{DynamicResource Glyph}" FontSize="14"/>
+          <TextBlock x:Name="PlayPanelLabel" Text="画质与音轨" Margin="8,0,0,0" VerticalAlignment="Center"/>
+        </StackPanel>
+      </Button>
+    </StackPanel>
+    <!-- Left-aligned grid: the title takes what it needs and trims first, the badges follow it. -->
+    <Grid HorizontalAlignment="Left" Margin="2,0,16,0">
+      <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+      <TextBlock x:Name="NowTitle" Text="正在播放" Style="{DynamicResource Subtitle}"/>
+      <StackPanel x:Name="PlayBadges" Grid.Column="1" Orientation="Horizontal" Margin="12,1,0,0" VerticalAlignment="Center"/>
+    </Grid>
+  </DockPanel>
+
+  <Grid Grid.Row="1">
+    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+    <!-- The video surface (a Win32 child window is added here); black like the letterbox mpv draws. -->
+    <Grid x:Name="Viewport" Background="#000000" ClipToBounds="True" Focusable="True" FocusVisualStyle="{x:Null}">
+      <StackPanel x:Name="PlayerEmpty" VerticalAlignment="Center" HorizontalAlignment="Center" Margin="24,0,24,12">
+        <Border Width="72" Height="72" CornerRadius="36" Background="{DynamicResource Ctl.Base}" HorizontalAlignment="Center">
+          <TextBlock FontFamily="{DynamicResource IconFont}" FontSize="28" Foreground="{DynamicResource Accent.Ink}"
+                     HorizontalAlignment="Center" VerticalAlignment="Center">
+            <TextBlock.Style>
+              <Style TargetType="TextBlock">
+                <Setter Property="Text" Value="&#xE8B2;"/>
+                <Style.Triggers>
+                  <!-- Program.cs renames the button while the film plays in a separate renderer window. -->
+                  <DataTrigger Binding="{Binding Content, ElementName=OpenHere}" Value="显示视频窗口">
+                    <Setter Property="Text" Value="&#xE7C4;"/>
+                  </DataTrigger>
+                </Style.Triggers>
+              </Style>
+            </TextBlock.Style>
+          </TextBlock>
+        </Border>
+        <TextBlock x:Name="WaitingTitle" Text="还没有播放影片" Style="{DynamicResource Title}" HorizontalAlignment="Center" Margin="0,20,0,0"/>
+        <TextBlock x:Name="WaitingDetail" Text="打开文件，或将本地视频拖到这里" Style="{DynamicResource Small}" TextAlignment="Center"
+                   HorizontalAlignment="Center" MaxWidth="440" LineHeight="21" Margin="0,8,0,22"/>
+        <Button x:Name="OpenHere" Template="{StaticResource PlayPillFace}" Content="选择影片" Style="{DynamicResource Primary}" HorizontalAlignment="Center" MinWidth="136" Height="34" Padding="18,0">
+          <Button.ContentTemplate>
+            <DataTemplate>
+              <StackPanel Orientation="Horizontal">
+                <TextBlock x:Name="Sign" Text="&#xE8E5;" Style="{DynamicResource Glyph}" FontSize="14" Margin="0,0,8,0"/>
+                <TextBlock Text="{Binding}" VerticalAlignment="Center"/>
+              </StackPanel>
+              <DataTemplate.Triggers>
+                <DataTrigger Binding="{Binding}" Value="显示视频窗口"><Setter TargetName="Sign" Property="Text" Value="&#xE8A7;"/></DataTrigger>
+              </DataTemplate.Triggers>
+            </DataTemplate>
+          </Button.ContentTemplate>
+        </Button>
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,22,0,0">
+          <StackPanel.Style>
+            <Style TargetType="StackPanel">
+              <Style.Triggers>
+                <DataTrigger Binding="{Binding Content, ElementName=OpenHere}" Value="显示视频窗口">
+                  <Setter Property="Visibility" Value="Collapsed"/>
+                </DataTrigger>
+              </Style.Triggers>
+            </Style>
+          </StackPanel.Style>
+          <Border Style="{DynamicResource Kbd}"><TextBlock Text="Ctrl O"/></Border>
+          <TextBlock Text="打开影片" Style="{DynamicResource Caption}" Margin="8,0,20,0"/>
+          <Border Style="{DynamicResource Kbd}"><TextBlock Text="Ctrl L"/></Border>
+          <TextBlock Text="网络视频" Style="{DynamicResource Caption}" Margin="8,0,0,0"/>
+        </StackPanel>
+      </StackPanel>
+    </Grid>
+
+    <!-- 画质与音轨: stacked section cards beside the picture (never over it: airspace).
+         Width + Margin = 312, the old drawer width, so the picture keeps the same size while the drawer is open. -->
+    <Border x:Name="Drawer" Grid.Column="1" Width="292" Visibility="Collapsed" Margin="8,0,12,0" CornerRadius="16"
+            Background="{DynamicResource Bg.Canvas}" BorderBrush="{DynamicResource Line}" BorderThickness="1" SnapsToDevicePixels="True">
+      <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto" Focusable="False">
+        <StackPanel Margin="10,10,8,16">
+          <DockPanel Margin="4,0,0,0">
+            <Button x:Name="ClosePanel" DockPanel.Dock="Right" Style="{DynamicResource IconQuiet}" Content="&#xE711;" FontSize="12"
+                    MinWidth="30" MinHeight="30" ToolTip="收起    Esc"/>
+            <TextBlock Text="画质与音轨" Style="{DynamicResource Subtitle}"/>
+          </DockPanel>
+
+          <TextBlock Text="实时画质" Style="{DynamicResource PlaySection}" Margin="4,10,0,8"/>
+          <Border Style="{DynamicResource PlayPlate}" Padding="12,12">
+            <StackPanel>
+              <TextBlock x:Name="Actual" TextWrapping="Wrap" Foreground="{DynamicResource Accent.Ink}" FontSize="13" FontWeight="SemiBold"
+                         LineHeight="20" Margin="0,0,0,8"/>
+              <TextBlock x:Name="Details" Style="{DynamicResource Small}" FontSize="12" LineHeight="19" Text="等待影片"/>
+            </StackPanel>
+          </Border>
+
+          <TextBlock Text="画质范围" Style="{DynamicResource PlaySection}"/>
+          <Border Style="{DynamicResource PlayPlate}">
+            <StackPanel>
+              <CheckBox x:Name="Custom" Content="只为本片保存" Margin="0,0,0,2"/>
+              <TextBlock x:Name="Scope" Style="{DynamicResource PlayNote}" Margin="0,0,0,12"/>
+              <TextBlock Text="画质场景" Style="{DynamicResource PlayLabel}"/>
+              <ComboBox x:Name="MorePreset" Margin="0,0,0,10"/>
+              <TextBlock Text="适配方式" Style="{DynamicResource PlayLabel}"/>
+              <ComboBox x:Name="Aim" Margin="0,0,0,10" ToolTip="画面适配方式"/>
+              <TextBlock Text="分辨率与倍率上限" Style="{DynamicResource PlayLabel}"/>
+              <UniformGrid Rows="1" Columns="2" Margin="0,0,0,8">
+                <ComboBox x:Name="Cap" Margin="0,0,4,0" ToolTip="工作分辨率上限"/>
+                <ComboBox x:Name="Manual" Margin="4,0,0,0" ToolTip="可变倍率上限，固定 2× 模型只运行一次"/>
+              </UniformGrid>
+              <Border Style="{DynamicResource Rule}" Margin="0,6,0,4"/>
+              <CheckBox x:Name="AutoNeural" ToolTip="仅本片。使用独立窗口，关闭补帧和 HDR 转换后生效。">
+                <TextBlock Text="3D 建模与真人 · 自动 DLSS 5 + 超分" TextWrapping="Wrap"/>
+              </CheckBox>
+              <Button x:Name="FilmLook" Margin="0,4,0,8" ToolTip="选择本片的 DLSS 5 档位与性能"/>
+              <CheckBox x:Name="QualityFirst">
+                <StackPanel>
+                  <TextBlock Text="画质优先" TextWrapping="Wrap"/>
+                  <TextBlock Text="30–60fps 稳定时不预先降档" Style="{DynamicResource PlayNote}" Margin="0,1,0,0"/>
+                </StackPanel>
+              </CheckBox>
+              <CheckBox x:Name="AllowVsr">
+                <TextBlock Text="自动模式按需使用 RTX VSR" TextWrapping="Wrap"/>
+              </CheckBox>
+              <CheckBox x:Name="AllowHdr">
+                <TextBlock Text="SDR 转 RTX HDR" TextWrapping="Wrap"/>
+              </CheckBox>
+              <TextBlock x:Name="RtxHint" Style="{DynamicResource PlayNote}" Margin="0,6,0,0"/>
+            </StackPanel>
+          </Border>
+
+          <TextBlock Text="AI 补帧" Style="{DynamicResource PlaySection}"/>
+          <Border Style="{DynamicResource PlayPlate}">
+            <StackPanel>
+              <ComboBox x:Name="Motion" Margin="0,0,0,8"/>
+              <TextBlock x:Name="MotionHint" Style="{DynamicResource PlayNote}" Margin="2,0,0,12"/>
+              <Button x:Name="Retry" Template="{StaticResource PlayPillFace}" Content="重新按当前画面适配" HorizontalAlignment="Left" FontSize="13"/>
+            </StackPanel>
+          </Border>
+
+          <TextBlock Text="音轨与字幕" Style="{DynamicResource PlaySection}"/>
+          <Border Style="{DynamicResource PlayPlate}">
+            <StackPanel>
+              <TextBlock Text="音轨" Style="{DynamicResource PlayLabel}"/>
+              <ComboBox x:Name="Audio" Margin="0,0,0,10"/>
+              <TextBlock Text="字幕" Style="{DynamicResource PlayLabel}"/>
+              <ComboBox x:Name="Subtitle" Margin="0,0,0,12"/>
+              <Grid Margin="0,0,0,8">
+                <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                <TextBlock x:Name="SubDelay" Style="{DynamicResource Small}" Text="字幕偏移 0 秒"/>
+                <Button x:Name="SubMinus" Template="{StaticResource PlayPillFace}" Content="− 0.1" Grid.Column="1" MinHeight="30" Padding="10,0" FontSize="13" ToolTip="字幕提前 0.1 秒    F1"/>
+                <Button x:Name="SubPlus" Template="{StaticResource PlayPillFace}" Content="+ 0.1" Grid.Column="2" MinHeight="30" Margin="6,0,0,0" Padding="10,0" FontSize="13" ToolTip="字幕延后 0.1 秒    F2"/>
+              </Grid>
+              <Grid Margin="0,0,0,12">
+                <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                <TextBlock x:Name="AudioDelay" Style="{DynamicResource Small}" Text="音轨偏移 0 秒"/>
+                <Button x:Name="AudioMinus" Template="{StaticResource PlayPillFace}" Content="− 0.1" Grid.Column="1" MinHeight="30" Padding="10,0" FontSize="13" ToolTip="音轨提前 0.1 秒    F5"/>
+                <Button x:Name="AudioPlus" Template="{StaticResource PlayPillFace}" Content="+ 0.1" Grid.Column="2" MinHeight="30" Margin="6,0,0,0" Padding="10,0" FontSize="13" ToolTip="音轨延后 0.1 秒    F6"/>
+              </Grid>
+              <UniformGrid Rows="1" Columns="2">
+                <Button x:Name="AttachSub" Template="{StaticResource PlayPillFace}" Margin="0,0,4,0" FontSize="13" Content="外挂字幕"/>
+                <Button x:Name="AttachAudio" Template="{StaticResource PlayPillFace}" Margin="4,0,0,0" FontSize="13" Content="外挂音轨"/>
+              </UniformGrid>
+            </StackPanel>
+          </Border>
+        </StackPanel>
+      </ScrollViewer>
+    </Border>
+  </Grid>
+
+  <!-- Bottom bar: the timeline island, a row of button islands, then the live render line. -->
+  <StackPanel x:Name="Controls" Grid.Row="2" Margin="12,6,12,0">
+    <Border Style="{DynamicResource PlayIsland}" CornerRadius="15" MinHeight="30" Padding="16,0">
+      <Grid>
+        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+        <TextBlock x:Name="Time" Text="00:00" MinWidth="42" VerticalAlignment="Center" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource Ink.1}"/>
+        <Slider x:Name="Seek" Minimum="0" Maximum="10000" Margin="10,0" Grid.Column="1"/>
+        <!-- A bare button so the toggle is reachable by keyboard and UI Automation; Duration stays the TextBlock. -->
+        <Button x:Name="PlayDuration" Grid.Column="2" Template="{StaticResource PlayBare}" Padding="0" MinHeight="0"
+                ToolTip="切换剩余时间与总时长">
+          <TextBlock x:Name="Duration" Text="00:00" MinWidth="42" TextAlignment="Right" Style="{DynamicResource PlayClock}"/>
+        </Button>
+      </Grid>
+    </Border>
+    <Grid Margin="0,6,0,0">
+      <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+      <StackPanel Orientation="Horizontal">
+        <Border Style="{DynamicResource PlayIsland}">
+          <StackPanel Orientation="Horizontal">
+            <Button x:Name="Previous" Style="{DynamicResource IconQuiet}" Content="&#xE892;" ToolTip="上一集    ["/>
+            <Button x:Name="Back" Style="{DynamicResource IconQuiet}" Content="&#xEB9E;" ToolTip="后退 10 秒    ← 后退 3 秒"/>
+            <Button x:Name="Play" Style="{DynamicResource Primary}" Width="34" Height="34" Margin="2,0" FontFamily="{DynamicResource IconFont}"
+                    FontSize="15" FontWeight="Normal" Padding="0" Content="&#xE768;" ToolTip="播放或暂停    Space"/>
+            <Button x:Name="Forward" Style="{DynamicResource IconQuiet}" Content="&#xEB9D;" ToolTip="前进 10 秒    → 前进 3 秒"/>
+            <Button x:Name="Next" Style="{DynamicResource IconQuiet}" Content="&#xE893;" ToolTip="下一集    ]"/>
+          </StackPanel>
+        </Border>
+        <Border Style="{DynamicResource PlayIsland}" Margin="8,0,0,0" Padding="3,3,14,3">
+          <StackPanel Orientation="Horizontal">
+            <Button x:Name="Mute" Style="{DynamicResource IconQuiet}" Content="&#xE767;" ToolTip="静音    M"/>
+            <Slider x:Name="Volume" Minimum="0" Maximum="100" Value="60" Width="88" Margin="4,0,0,0" ToolTip="音量    ↑ / ↓ 或滚轮"/>
+            <TextBlock x:Name="VolText" Text="60" MinWidth="22" Margin="8,0,0,0" FontSize="12" Foreground="{DynamicResource Ink.2}" VerticalAlignment="Center"/>
+          </StackPanel>
+        </Border>
+      </StackPanel>
+      <TextBlock x:Name="PlayChapter" Grid.Column="1" Style="{DynamicResource Caption}" FontSize="13" Foreground="{DynamicResource Ink.2}"
+                 HorizontalAlignment="Center" Margin="16,0" Visibility="Collapsed"/>
+      <StackPanel Grid.Column="2" Orientation="Horizontal">
+        <Border Style="{DynamicResource PlayIsland}">
+          <StackPanel Orientation="Horizontal">
+            <Button x:Name="QuickMotion" Template="{StaticResource PlayPillFace}" Style="{DynamicResource Quiet}" Content="补帧  关" Padding="12,0" FontSize="13">
+              <Button.ContentTemplate>
+                <DataTemplate>
+                  <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="&#xF4A5;" Style="{DynamicResource Glyph}" FontSize="14" Margin="0,0,7,0"/>
+                    <TextBlock Text="{Binding}" VerticalAlignment="Center"/>
+                  </StackPanel>
+                </DataTemplate>
+              </Button.ContentTemplate>
+            </Button>
+            <ComboBox x:Name="Preset" Style="{DynamicResource PlayPillUp}" Tag="&#xE790;" Width="168" ToolTip="画质场景"/>
+          </StackPanel>
+        </Border>
+        <Border Style="{DynamicResource PlayIsland}" Margin="8,0,0,0">
+          <StackPanel Orientation="Horizontal">
+            <ComboBox x:Name="Speed" Style="{DynamicResource PlayPillUp}" Width="72" Padding="14,0,26,0"
+                      ToolTip="播放速度    S 打开菜单 · − / = 微调 · 退格恢复 1×"/>
+            <Button x:Name="PlaySubMenu" Style="{DynamicResource IconQuiet}" Content="&#xED1E;" ToolTip="字幕    F3 / F4 切换 · F12 显示或隐藏"/>
+            <Button x:Name="PlayAudioMenu" Style="{DynamicResource IconQuiet}" Content="&#xF61F;" ToolTip="音轨    F7 / F8 切换"/>
+          </StackPanel>
+        </Border>
+        <Border x:Name="PlayToolIsland" Style="{DynamicResource PlayIsland}" Margin="8,0,0,0">
+          <StackPanel Orientation="Horizontal">
+            <Button x:Name="PlayShot" Style="{DynamicResource IconQuiet}" Content="&#xE722;" ToolTip="原帧截图    F10"/>
+            <Button x:Name="PlayInfo" Style="{DynamicResource IconQuiet}" Content="&#xE946;" ToolTip="实时状态    Tab 或 Alt + 7"/>
+          </StackPanel>
+        </Border>
+        <Border Style="{DynamicResource PlayIsland}" Margin="8,0,0,0">
+          <Button x:Name="Full" Style="{DynamicResource IconQuiet}" Content="&#xE740;" ToolTip="全屏    F、Enter、F11 或双击画面"/>
+        </Border>
+      </StackPanel>
+    </Grid>
+    <!-- Aligned with the shell status line below it (Main.xaml Status margin 26,0,18). -->
+    <Grid x:Name="PlayLiveLine" Margin="14,6,6,0">
+      <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+      <TextBlock x:Name="Live" Style="{DynamicResource Caption}" Text="等待视频信号"/>
+      <TextBlock x:Name="Fps" Grid.Column="1" Style="{DynamicResource Caption}" Margin="16,0,0,0"/>
+    </Grid>
+  </StackPanel>
+</Grid>

@@ -21,14 +21,18 @@ namespace Aurora
         public bool Rtx { get; set; }
         public bool TrueHdr { get; set; }
         public int NeuralMode {get;set;} // 0 standard, 1 opt-in automatic, 2 this film only
+        public int NeuralStyle {get;set;} // 0 imported, 1 face, 2 portrait, 3 cinema, 4 custom
+        public int NeuralLoad {get;set;} // 0 balanced, 1 full, 2 economical
+        public int[] NeuralValues {get;set;}
         public bool QualityFirst { get; set; }
         public int ManualShader {get;set;}
-        public Preferences() { Rtx = true; QualityFirst = true; }
-        public Preferences Copy() { return (Preferences)MemberwiseClone(); }
+        public Preferences() { Rtx = true; QualityFirst = true; NeuralLoad=1; }
+        public Preferences Copy() { var p=(Preferences)MemberwiseClone(); if(NeuralValues!=null)p.NeuralValues=(int[])NeuralValues.Clone(); return p; }
         public void Normalize()
         {
             if(!((ManualShader==4 && Scene==Scene.Film) || (Scene==Scene.Anime &&
                 (ManualShader==7 || OptionalShaders.Optional(ManualShader)))))ManualShader=0;
+            NeuralStyles.Normalize(this);
             if(NeuralMode<0 || NeuralMode>2)NeuralMode=0;
             if (!Enum.IsDefined(typeof(Scene), Scene)) Scene = Scene.Auto;
             if (!Enum.IsDefined(typeof(Aim), Aim)) Aim = Aim.Window;
@@ -157,6 +161,9 @@ namespace Aurora
         public Aim TargetAim;
         public int Multiplier = 1;
         public int ManualShader;
+        public int NeuralModel;
+        public bool NeuralScale {get{return NeuralModel!=0;}}
+        public string NeuralShader {get{return NeuralModel==8?"FSRCNNX_x2_8_0_4_1.glsl":"FSRCNNX_x2_16-0-4-1.glsl";}}
         public bool Hdr, Ssim, FastOutput, RestoreLines;
         public string Reason = "";
         public bool Shader { get { return Route == Route.LocalShader || Route == Route.Art || Route == Route.Light || Route == Route.Classic || Route == Route.Clean || Route == Route.Film; } }
@@ -164,7 +171,7 @@ namespace Aurora
         public string Key
         {
             get { return Route + "/" + (Route == Route.Rtx ? Scale.ToString("0.000000", CultureInfo.InvariantCulture) : "-")
-                    + "/" + Hdr + "/" + Ssim + "/" + Multiplier + "/" + FastOutput + "/" + RestoreLines + "/" + ManualShader; }
+                    + "/" + NeuralModel + "/" + Hdr + "/" + Ssim + "/" + Multiplier + "/" + FastOutput + "/" + RestoreLines + "/" + ManualShader; }
         }
         public string Name
         {
@@ -181,7 +188,7 @@ namespace Aurora
                     case Route.Detail: return "边缘细节";
                     case Route.Rtx: return (Scale > 1 ? "RTX VSR" : "") + (Hdr ? (Scale > 1 ? " + RTX HDR" : "RTX HDR") : "");
                     case Route.Motion: return "VFG " + Multiplier + "×";
-                    case Route.Neural: return "外部 ReShade";
+                    case Route.Neural: return NeuralScale ? "DLSS 5 + FSRCNNX 2×" : "DLSS 5";
                     case Route.Resample: return "常规缩放";
                     default: return "原画质";
                 }
@@ -252,7 +259,15 @@ namespace Aurora
                 p.RequestedW=(int)Math.Round(s.DisplayW*desired);
                 p.RequestedH=(int)Math.Round(s.DisplayH*desired);
             }
-            if (f.Neural) return end(Route.Neural, "独立窗口，插件由本机安装管理");
+            if (f.Neural)
+            {
+                double visibleFit=Fit(d.PictureW>0?d.PictureW:d.ViewW,d.PictureH>0?d.PictureH:d.ViewH,s);
+                if(NeuralPolicy.Safe(s) && !d.Hdr && !l.NoBoost && !l.Light &&
+                    Math.Min(visibleFit,desired)*Math.Min(1,s.Par>0?s.Par:1)>1.201 &&
+                    s.Pixels<=1920L*1080 && s.Pixels*s.EffectiveFps<=74e6)
+                    p.NeuralModel=o.NeuralLoad==1?16:8;
+                return end(Route.Neural,p.NeuralScale?"先做 FSRCNNX 超分，再由独立窗口增强":"按可见尺寸和负载跳过超分");
+            }
             if (s.Hdr) return end(Route.Direct, "保留原生 HDR / 杜比视界，跳过 SDR 增强");
             if (s.ColorUncertain) return end(Route.Direct, "宽色域片源缺少传递特性，已保守旁路");
             if (s.Interlaced) return end(Route.Direct, "隔行片源优先保留原始时序");

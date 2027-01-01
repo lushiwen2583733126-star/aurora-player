@@ -19,6 +19,77 @@ namespace Aurora
         }
         static void Has(NeuralRun run,int count,string label)
         {Assert(run.Verified && run.State.Contains("记录 "+count+" 帧") && run.State.Contains("最近日志确认"),label);}
+        static void StyleChecks(string dir)
+        {
+            string test=Path.Combine(dir,"tuning");
+            Directory.CreateDirectory(test);
+            string cfg=Path.Combine(test,"dlss5-feed.cfg"),ini=Path.Combine(test,"ReShade.ini");
+            const string prior="[GENERAL]\r\nIntermediateCachePath=.\\cache\r\nNRIntensity=7\r\n[RenoDX.DLSS5]\r\nNeuralUplift=1\r\nNRIntensity=0.68\r\n[END]\r\nTest=1\r\n";
+            File.WriteAllText(ini,prior);File.WriteAllText(cfg,"work_resolution=100\r\n");
+            Assert(new Preferences().NeuralLoad==1 && Json.Decode<Preferences>("{}").NeuralLoad==1,"prefer full detail by default");
+            Assert(Json.Decode<Preferences>("{\"NeuralLoad\":0}").NeuralLoad==0,"keep explicit balanced mode");
+            var pref=new Preferences {NeuralStyle=1,NeuralLoad=0};
+            using(var run=new NeuralRun(75,test,()=>0,pref))
+            {
+                Assert(run.SameLook(pref.Copy()),"same profile keeps the existing session");
+                var changed=pref.Copy();changed.NeuralLoad=1;
+                Assert(!run.SameLook(changed),"different work budget needs a new session");
+                changed.NeuralLoad=0;changed.NeuralStyle=2;
+                Assert(!run.SameLook(changed),"different style needs a new session");
+                string applied=File.ReadAllText(ini);
+                Assert(applied.Contains("NRIntensity=0.55\r\n") && applied.Contains("NRSkinStructure=0\r\n") &&
+                    applied.Contains("NRIntensity=7\r\n") && applied.Contains("Test=1"),"face parameters stay in target section");
+                Assert(File.ReadAllText(cfg)=="work_resolution=75\r\n","session feed budget");
+                File.WriteAllText(ini,applied.Replace(@".\cache",@"D:\example\cache").Replace("NeuralUplift=1","NeuralUplift=0")
+                    .Replace("NRIntensity=0.55","NRIntensity=0.550000").Replace("NRLocalTone=0.2","NRLocalTone=0.43"));
+            }
+            var restored=File.ReadAllText(ini);
+            Assert(restored.Contains("NeuralUplift=0") && restored.Contains("NRLocalTone=0.43") &&
+                restored.Contains("NRIntensity=0.68") && !restored.Contains("NRSkinStructure"),"preserve external edits and revert managed keys after rewrite");
+            Assert(File.ReadAllText(cfg)=="work_resolution=100\r\n","restore feed");
+            Assert(Directory.GetFiles(test,"*.bak").Length==2,"initial rollback copies");
+            pref.NeuralStyle=2;
+            Assert(NeuralStyles.Apply(prior,pref).Contains("NRLocalStructure=0.78"),"portrait preset");
+            pref.NeuralStyle=3;
+            Assert(NeuralStyles.Apply(prior,pref).Contains("NRColorStrength=0.95"),"cinema preset");
+            pref.NeuralValues=NeuralStyles.Values(pref);pref.NeuralStyle=4;
+            var copy=pref.Copy();copy.NeuralValues[2]=-25;
+            Assert(NeuralStyles.Apply(prior,copy).Contains("NRSkinStructure=-0.25") && pref.NeuralValues[2]==45,"custom values are local to the film");
+            using(var run=new NeuralRun(75,test,()=>0,copy))
+            {
+                Assert(run.SameLook(copy.Copy()),"custom equality uses the parameter values");
+                copy.NeuralValues[2]=1;
+                Assert(!run.SameLook(copy),"custom changes diverge from the running snapshot");
+            }
+            copy.NeuralValues[2]=500;copy.NeuralLoad=-1;copy.Normalize();
+            Assert(copy.NeuralValues==null && copy.NeuralStyle==2 && copy.NeuralLoad==0,"reject invalid custom values");
+            var source=new Source{Width=1280,Height=720,Ready=true,Fps=24};
+            var screen=new Surface{Width=1920,Height=1080,ViewW=1920,ViewH=1080};
+            var limits=new Limits();
+            Func<Plan> plan=()=>EnhancementPolicy.Decide(source,screen,pref,new Features{Neural=true},limits);
+            Assert(plan().NeuralModel==8 && NeuralPolicy.Budget(source,screen,pref)==75,"balanced real upscale");
+            Assert(NeuralPolicy.Budget(source,new Surface{Width=3840,Height=2160},pref)==50,"UHD balanced working surface");
+            pref.NeuralLoad=1;
+            Assert(plan().NeuralModel==16 && NeuralPolicy.Budget(source,screen,pref)==100,"full model");
+            pref.NeuralLoad=2;
+            Assert(plan().NeuralModel==8 && NeuralPolicy.Budget(source,screen,pref)==50,"economy");
+            limits.Light=true;Assert(!plan().NeuralScale,"drop protection");
+            limits.Light=false;source.Hdr=true;Assert(!plan().NeuralScale,"HDR blocked");
+            source.Hdr=false;screen.ViewW=1280;screen.ViewH=720;
+            Assert(!plan().NeuralScale,"no upscale at native size");
+            pref.Aim=Aim.Screen;
+            Assert(!plan().NeuralScale,"screen target alone does not prove enlargement");
+            screen.ViewW=1920;screen.ViewH=1080;
+            var raw=new System.Collections.Generic.Dictionary<string,object>();
+            var sample=new PlaybackSample(raw,null){NeuralVerified=true};
+            Assert(!sample.Verified(plan()),"neural log alone cannot verify the shader");
+            raw["glsl-shaders"]=new[]{Path.Combine(Files.Shaders,plan().NeuralShader)};
+            Assert(!sample.Verified(plan()),"missing shader pass");
+            sample.Metrics=new System.Collections.Generic.Dictionary<string,object>{{"film",true}};
+            Assert(sample.Verified(plan()),"independent pass and neural log evidence");
+            sample.NeuralVerified=false;
+            Assert(!sample.Verified(plan()),"shader alone cannot confirm DLSS");
+        }
         public static int Run()
         {
             checks=0;
@@ -26,6 +97,7 @@ namespace Aurora
             Directory.CreateDirectory(dir);
             try
             {
+                StyleChecks(dir);
                 string ini=Path.Combine(dir,"ReShade.ini"),log=Path.Combine(dir,"ReShade.log"),feed=Path.Combine(dir,"dlss5-feed.cfg");
                 const string original="work_resolution=100\r\n";
                 File.WriteAllText(feed,original);
@@ -126,4 +198,3 @@ namespace Aurora
         }
     }
 }
-

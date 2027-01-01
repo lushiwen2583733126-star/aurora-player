@@ -19,7 +19,7 @@ namespace Aurora
         static readonly double[] Factors={0,1,1.25,1.5,2,3,4};
         static readonly int[] Rates={0,1,2,4};
         static readonly string[] RateNames={"补帧关闭","自动 2× / 4×","最高 2×","最高 4×"};
-        static readonly string[] Engines={"标准 · mpv","自选 · mpv","本机 · ReShade"};
+        static readonly string[] Engines={"标准 · mpv","自选 · mpv","DLSS 5 + 超分"};
         static readonly double[] Speeds={.25,.5,.75,1,1.1,1.2,1.25,1.5,1.75,2,2.5,3};
         void PaintSpeed(double speed)
         {
@@ -59,7 +59,7 @@ namespace Aurora
         void Choices(bool global)
         {
             Func<Preferences> get=()=>global ? State.Defaults : EditOptions;
-            Options(global?"DefaultScene":"MorePreset",SceneNames,i=>{ get().ManualShader=0; get().Scene=(Scene)i; Changed(global); });
+            Options(global?"DefaultScene":"MorePreset",SceneNames,i=>{ get().ManualShader=0; get().Scene=(Scene)i; Player.RetryNeural(); Changed(global); });
             Options(global?"DefaultAim":"Aim",Aims,i=>{ get().Aim=(Aim)i; Changed(global); });
             Options(global?"DefaultCap":"Cap",Ceilings.Select(x=>x==0?"自动上限":x+"p"),i=>{ get().Ceiling=Ceilings[i]; Changed(global); });
             Options(global?"DefaultManual":"Manual",Factors.Select(FactorLabel),i=>{ get().Manual=Factors[i]; Changed(global); });
@@ -71,6 +71,8 @@ namespace Aurora
         void LinkSettings()
         {
             Choices(true); Choices(false);
+            OnTask("DefaultLook",()=>EditLook(true));
+            OnTask("FilmLook",()=>EditLook(false));
             ToggleOption("DefaultNeural",on=>{State.Defaults.NeuralMode=on?1:0;Player.RetryNeural();Changed(true);});
             ToggleOption("AutoNeural",on=>{EditOptions.NeuralMode=on?1:0;Player.RetryNeural();Changed(false);});
             ToggleOption("Custom",on=>{
@@ -88,7 +90,7 @@ namespace Aurora
             Box("ChapterSkip").Checked+=skipChanged;
             Box("ChapterSkip").Unchecked+=skipChanged;
             ToggleOption("AutoNext",on=>{ State.AutoNext=on; Dirty(); });
-            Options("Preset",SceneNames,i=>{ EditOptions.ManualShader=0; EditOptions.Scene=(Scene)i; Changed(false); });
+            Options("Preset",SceneNames,i=>{ EditOptions.ManualShader=0; EditOptions.Scene=(Scene)i; Player.RetryNeural(); Changed(false); });
             Options("Engine",Engines,async i=>await Safe(()=>SelectEngine((Engine)i)));
             Options("Speed",Speeds.Select(v=>v.ToString("0.##")+"×"),async i=>await Safe(async ()=>{
                 if(i>=Speeds.Length)return;
@@ -143,6 +145,9 @@ namespace Aurora
         {
             var p=global?State.Defaults:CurrentOptions;
             bool regular=global || Player.Engine!=Engine.Neural;
+            var look=Btn(global?"DefaultLook":"FilmLook");
+            look.Content=(global?"":"DLSS 5 · ")+NeuralStyles.Names[p.NeuralStyle]+" · "+NeuralStyles.Loads[p.NeuralLoad];
+            look.IsEnabled=PrivateImport.NeuralReady && (global || Player.Current!=null);
             var nr=Box(global?"DefaultNeural":"AutoNeural");
             nr.IsChecked=p.NeuralMode==1;
             nr.IsEnabled=regular && (global || Player.Current!=null) && (p.NeuralMode==1 ||
@@ -174,7 +179,7 @@ namespace Aurora
             hdr.ToolTip=hdr.IsEnabled ? "确认原生显示信号支持 HDR 后才会启用" : "需要通过 RTX 检测并使用已开启 HDR 的显示器与对应视频输出";
             Text(global?"DefaultHint":"RtxHint").Text=Profile==null ? "安装或选择内核后检测 RTX 支持" :
                 p.Scene==Scene.Vsr ? "优先 RTX VSR。不可用或不适合时保留位深并使用通用缩放。" :
-                p.Scene==Scene.Film ? "FSRCNNX 16 还原实拍细节。需要 NVIDIA 超分可选「RTX 影视」。" :
+                p.Scene==Scene.Film ? "适合二次元 3D 建模和真人视频。开启自动 DLSS 5 后按条件切入，常规内核使用 FSRCNNX。" :
                 p.Scene==Scene.Clean ? "柔和抑制低码率噪点。线条偏软时可选「老番修复」。" :
                 p.Scene!=Scene.Auto ? "本场景不叠加 RTX。原生 HDR 和杜比视界优先保留源色彩。" :
                 "根据多帧线条和纹理选模型。仅连续纹理画面按需尝试 RTX · " + Profile.RtxStatus;
@@ -211,7 +216,7 @@ namespace Aurora
                 Btn("QuickMotion").IsEnabled=Combo("Motion").IsEnabled && Profile!=null && Profile.Motion;
                 Btn("QuickMotion").ToolTip=Text("MotionHint").Text;
                 Btn("QuickMotion").Content=CurrentOptions.Motion==0?"补帧  关":"补帧  "+(CurrentOptions.Motion==1?"自动":CurrentOptions.Motion+"×");
-                Btn("QuickMotion").Foreground=CurrentOptions.Motion==0?Light:Mint;
+                Mark(Btn("QuickMotion"),CurrentOptions.Motion!=0);
                 Text("PolicyNote").Text=State.Defaults.Aim==Aim.Window ?
                     "窗口越小，处理负载越低。2× 模型按需运行一次，其余缩放由 mpv 完成。" :
                     "固定模型仍按实际画面选择。RTX 可先处理到工作目标再缩小至窗口，负载可能升高。";
@@ -220,8 +225,8 @@ namespace Aurora
                 Btn("AddMotion").ToolTip=Profile==null?"请先配置内核":Profile.MotionStatus;
                 Btn("SwitchCore").IsEnabled=officialValid && State.Engine!=Engine.Aurora;
                 Btn("Import").IsEnabled=!(PrivateImport.NeuralReady && PrivateImport.VfgReady) && !Checking;
-                Text("LocalHint").Text="本机扩展  ·  VFG "+(PrivateImport.VfgReady?"已导入":"未安装")+
-                    "   /   ReShade "+(PrivateImport.NeuralReady?"已导入":"未安装")+"。扩展仅供本机使用，勿将 runtime 或 data 打包分享。";
+                Text("LocalHint").Text="VFG "+(PrivateImport.VfgReady?"已导入":"未安装")+
+                    "  ·  ReShade "+(PrivateImport.NeuralReady?"已导入":"未安装")+"。扩展仅供本机使用，勿将 runtime 或 data 打包分享。";
                 Text("KernelStatus").Text=Checking?"检测中…":Profile==null?"需要获取或选择内核":
                     (State.Engine==Engine.Local?"自选内核  ·  ":"官方内核  ·  ")+Profile.Version+
                     (officialValid && State.Engine!=Engine.Local?"   /   SHA-256 已验证":"");
@@ -229,9 +234,10 @@ namespace Aurora
                     "D3D11 "+(Profile.D3D?"通过":"不可用")+"   ·   Vulkan "+(Profile.Vulkan?"通过":"不可用")+
                     "   ·   VSR 滤镜 "+(Profile.VpFilter?"支持":"未发现")+"   ·   VapourSynth 接口 "+(Profile.VS?"支持":"未发现")+
                     "\n"+Profile.RtxStatus+(Profile.Vsr?"   ·   RGB 平均差 "+Profile.MeanDiff.ToString("0.00")+" / 255":"");
-                Text("Badge").Text=monitor==null?"Aurora  0.5.1":monitor.Width+" × "+monitor.Height+
-                    (monitor.Hz>0?"   ·   "+monitor.Hz.ToString("0.##")+" Hz":"")+"    /    "+(Profile==null?"Aurora  0.5.1":Profile.Version);
-                Find<System.Windows.Shapes.Ellipse>("Signal").Fill=Profile==null?Color("#FFCE85"):Mint;
+                Text("Badge").Text=monitor==null?"Aurora  0.5.2":monitor.Width+" × "+monitor.Height+
+                    (monitor.Hz>0?"   ·   "+monitor.Hz.ToString("0.##")+" Hz":"")+"    /    "+(Profile==null?"Aurora  0.5.2":Profile.Version);
+                Find<System.Windows.Shapes.Ellipse>("Signal").SetResourceReference(System.Windows.Shapes.Shape.FillProperty,Profile==null?"Warn":"Accent");
+                PaintPlayerOptions();
             }
             finally { uiSync=false; }
         }
@@ -324,7 +330,7 @@ namespace Aurora
             setupShown=true; visibleBeforeSetup=slot;
             foreach (var h in hosts) h.Visibility=Visibility.Hidden;
             Show("Setup",true);
-            El("Pages").IsEnabled=false; El("Header").IsEnabled=false;
+            Chrome(false);
             Text("SetupTitle").Text=officialValid?"检查或修复播放内核":"准备播放内核";
             Text("SetupNote").Text="本次操作只写入便携目录，不需要管理员权限。";
             Find<ProgressBar>("Progress").Value=0;
@@ -334,7 +340,7 @@ namespace Aurora
         {
             if (!setupShown) return;
             setupShown=false; Show("Setup",false);
-            El("Pages").IsEnabled=true; El("Header").IsEnabled=true;
+            Chrome(true);
             if (Player.Running && !Player.Session.Detached && visibleBeforeSetup>=0) SwitchHost(slot);
             if (Page=="Home") Home();
         }

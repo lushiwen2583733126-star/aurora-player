@@ -113,7 +113,8 @@ namespace Aurora
                 Window.Left=oldBounds.X; Window.Top=oldBounds.Y; Window.Width=oldBounds.Width; Window.Height=oldBounds.Height;
                 Window.WindowState=oldWindowState;
             }
-            foreach(string name in new[]{"Header","PlayerBar","Controls","Status"}) Show(name,!value);
+            foreach(string name in new[]{"PlayerBar","Controls","Status"}) Show(name,!value);
+            PaintChrome();
             Window.UpdateLayout();
             El("Viewport").Focus();
             SyncViewport();
@@ -133,10 +134,26 @@ namespace Aurora
         {
             if (fullscreen) Full(false);
             Show("Drawer",visible);
-            Btn("Panel").Background=visible?SelectedBg:Color("#202D3E");
-            Btn("Panel").Foreground=visible?Mint:Light;
+            Mark(Btn("Panel"),visible);
             if (visible) { UpdateOptions(); if (Player.Last!=null) PaintStatus(); }
         }
+        // Window-size layout of the player bars (the window can be 890 DIP wide). Lower-priority
+        // pieces give way first; their keys keep working (F10, Tab, Up/Down, F9).
+        void CompactPlayer()
+        {
+            double width=Window.ActualWidth;
+            if(width<=0)return;
+            bool labels=width>=1100, roomy=width>=1000;
+            Show("PlayListLabel",labels);
+            Show("PlayPanelLabel",labels);
+            Combo("Engine").Width=roomy?156:140;
+            Show("PlayToolIsland",width>=1060);
+            Show("VolText",roomy);
+            Find<Slider>("Volume").Width=roomy?88:64;
+        }
+        // Runs at the end of UpdateOptions (inside uiSync) for player-only presentation.
+        // The bar controls are filled by FillOptions/UpdateOptions; nothing extra is needed yet.
+        void PaintPlayerOptions() { }
         void ChangeVolume(double value)
         {
             Find<Slider>("Volume").Value=Math.Max(0,Math.Min(100,value));
@@ -260,6 +277,16 @@ namespace Aurora
             OnTask("SubMinus",()=>DelayTrack("sub-delay",-.1)); OnTask("SubPlus",()=>DelayTrack("sub-delay",.1));
             OnTask("AudioMinus",()=>DelayTrack("audio-delay",-.1)); OnTask("AudioPlus",()=>DelayTrack("audio-delay",.1));
             OnTask("AttachAudio",()=>ExternalTrack(false)); OnTask("AttachSub",()=>ExternalTrack(true));
+            // Bar shortcuts for existing key actions (mpv menus, frame capture, Tab status).
+            OnTask("PlaySubMenu",()=>KeyAction("sub-menu"));
+            OnTask("PlayAudioMenu",()=>KeyAction("audio-menu"));
+            OnTask("PlayShot",()=>KeyAction("screenshot"));
+            OnTask("PlayInfo",()=>KeyAction("status"));
+            var tail=Text("Duration");
+            On("PlayDuration",()=>{
+                State.Remaining=!State.Remaining; Dirty();
+                if(Player.Last!=null) SetText(tail,ClockTail(Player.Last,dragging?BehindSlider():Player.Last.Pos));
+            });
             var vol=Find<Slider>("Volume");
             vol.Value=State.Volume; Text("VolText").Text=Math.Round(State.Volume).ToString();
             vol.ValueChanged+=async (s,e)=>await Safe(()=>Volume(e.NewValue));
@@ -289,7 +316,11 @@ namespace Aurora
             };
             seek.LostMouseCapture+=(s,e)=>{dragging=false;dragFilm=null;};
             seek.ValueChanged+=(s,e)=>{
-                if (dragging && Player.Last!=null) Text("Time").Text=Files.Clock(BehindSlider());
+                if (dragging && Player.Last!=null)
+                {
+                    Text("Time").Text=Files.Clock(BehindSlider());
+                    if(State.Remaining) SetText(tail,ClockTail(Player.Last,BehindSlider()));
+                }
             };
             click.Tick+=async (s,e)=>{ click.Stop(); await Safe(TogglePlay); };
         }
@@ -546,6 +577,135 @@ namespace Aurora
             catch(IOException) { /* renderer switch or closed window: next sample retries */ }
         }
 
+        // PaintStatus runs about four times a second. Each assignment below is skipped when the
+        // value is unchanged, and the badge row is rebuilt only when its content changes.
+        static void SetText(TextBlock block,string text)
+        {
+            if(block.Text!=text) block.Text=text;
+        }
+        static void SetTip(FrameworkElement element,string tip)
+        {
+            if(!String.Equals(element.ToolTip as string,tip,StringComparison.Ordinal)) element.ToolTip=tip;
+        }
+        static void SetGlyph(ContentControl control,string glyph)
+        {
+            if(!String.Equals(control.Content as string,glyph,StringComparison.Ordinal)) control.Content=glyph;
+        }
+        static void SetShown(UIElement element,bool yes)
+        {
+            var state=yes?Visibility.Visible:Visibility.Collapsed;
+            if(element.Visibility!=state) element.Visibility=state;
+        }
+        // The duration, or the time left ("-mm:ss") while State.Remaining is on; click toggles it.
+        string ClockTail(PlaybackSample s,double at)
+        {
+            if(s.Duration<=0)return "直播";
+            return State.Remaining ? "-"+Files.Clock(s.Duration-Math.Max(0,at)) : Files.Clock(s.Duration);
+        }
+        // Current chapter title in the middle of the bar; hidden when the film has no chapters.
+        void PaintChapter(PlaybackSample s)
+        {
+            var label=Text("PlayChapter");
+            int count=s.Raw.Int("chapter-list/count"), index=s.Raw.Int("chapter",-1);
+            string title="";
+            if(count>0 && index>=0)
+            {
+                title=s.Raw.Str("chapter-metadata/by-key/title").Replace('\r',' ').Replace('\n',' ').Trim();
+                // mpv names untitled Matroska chapters "(unnamed)".
+                if(title.Length==0 || title=="(unnamed)") title="第 "+(index+1)+" 章";
+            }
+            SetText(label,title);
+            SetTip(label,title.Length>0 ? "第 "+(index+1)+" / "+count+" 章    Ctrl + Shift + ← / →" : null);
+            SetShown(label,title.Length>0);
+        }
+        string badgeKey="";
+        // Format badges after the title, from the live sample: decoded size class, HDR or
+        // Dolby Vision, the video codec and the selected audio track with its channels.
+        void PaintBadges(PlaybackSample s)
+        {
+            var src=s.Input;
+            bool vision=s.Raw.Str("video-format").IndexOf("Dolby Vision",StringComparison.OrdinalIgnoreCase)>=0;
+            Map video=null, audio=null;
+            foreach(var item in s.Raw.Seq("track-list"))
+            {
+                var t=item as Map;
+                if(t==null || !t.Yes("selected"))continue;
+                string type=t.Str("type");
+                if(type=="video" && video==null && !t.Yes("albumart"))video=t;
+                else if(type=="audio" && audio==null)audio=t;
+            }
+            string vcodec=video==null?"":video.Str("codec"), acodec=audio==null?"":audio.Str("codec");
+            string profile=audio==null?"":audio.Str("codec-profile");
+            int channels=audio==null?0:audio.Int("demux-channel-count");
+            string key=src.Width+"x"+src.Height+"|"+(vision?"dv":src.Hdr?"hdr":"")+"|"+vcodec+"|"+acodec+"|"+profile+"|"+channels;
+            if(key==badgeKey)return;
+            badgeKey=key;
+            var row=Find<StackPanel>("PlayBadges");
+            row.Children.Clear();
+            if(src.Width>0 && src.Height>0)
+            {
+                string size=src.Width>=3800 || src.Height>=2000 ? "4K" : src.Width>=1900 || src.Height>=1000 ? "FHD" :
+                    src.Width>=1200 || src.Height>=700 ? "HD" : "SD";
+                row.Children.Add(MakeBadge(size,true,"解码尺寸  "+src.Width+" × "+src.Height));
+            }
+            if(vision) row.Children.Add(MakeBadge("Dolby Vision",false,"杜比视界片源"));
+            else if(src.Hdr) row.Children.Add(MakeBadge("HDR",false,"HDR 片源"));
+            if(vcodec.Length>0) row.Children.Add(MakeBadge(CodecLabel(vcodec,""),false,"视频编码  "+vcodec));
+            if(acodec.Length>0) row.Children.Add(MakeBadge(CodecLabel(acodec,profile),false,"音频编码  "+acodec+(profile.Length>0?"  ·  "+profile:"")));
+            string layout=ChannelLabel(channels);
+            if(layout.Length>0) row.Children.Add(MakeBadge(layout,false,channels+" 声道"));
+        }
+        static Border MakeBadge(string text,bool fill,string tip)
+        {
+            var label=new TextBlock{Text=text};
+            label.SetResourceReference(FrameworkElement.StyleProperty,"BadgeText");
+            var badge=new Border{Child=label,Margin=new Thickness(0,0,6,0),ToolTip=tip};
+            if(fill) badge.SetResourceReference(FrameworkElement.StyleProperty,"BadgeFill");
+            else badge.SetResourceReference(FrameworkElement.StyleProperty,"BadgeLine");
+            return badge;
+        }
+        static string CodecLabel(string codec,string profile)
+        {
+            string c=codec.Trim().ToLowerInvariant();
+            if(c=="dts")
+            {
+                string kind=profile.ToUpperInvariant();
+                return kind.Contains("MA") ? "DTS-HD MA" : kind.Contains("HR") ? "DTS-HD HR" : "DTS";
+            }
+            if(c.StartsWith("pcm",StringComparison.Ordinal))return "PCM";
+            switch(c)
+            {
+                case "hevc": case "h265": return "HEVC";
+                case "h264": case "avc": case "avc1": return "AVC";
+                case "vvc": case "h266": return "VVC";
+                case "mpeg2video": return "MPEG-2";
+                case "mpeg4": return "MPEG-4";
+                case "vc1": return "VC-1";
+                case "prores": return "ProRes";
+                case "ac3": return "AC-3";
+                case "eac3": return "E-AC-3";
+                case "truehd": return "TrueHD";
+                case "opus": return "Opus";
+                case "vorbis": return "Vorbis";
+            }
+            return (c.Length>10 ? c.Substring(0,10) : c).ToUpperInvariant();
+        }
+        static string ChannelLabel(int count)
+        {
+            switch(count)
+            {
+                case 1: return "1.0";
+                case 2: return "2.0";
+                case 3: return "3.0";
+                case 4: return "4.0";
+                case 5: return "5.0";
+                case 6: return "5.1";
+                case 7: return "6.1";
+                case 8: return "7.1";
+            }
+            return count>8 ? count+"ch" : "";
+        }
+
         void PaintStatus()
         {
             var s=Player.Last;
@@ -554,41 +714,48 @@ namespace Aurora
             uiSync=true;
             try
             {
-                Btn("Play").Content=s.Paused || s.End?"\uE768":"\uE769";
-                Btn("Mute").Content=s.Raw.Yes("mute")?"\uE74F":"\uE767";
+                SetGlyph(Btn("Play"),s.Paused || s.End?"\uE768":"\uE769");
+                SetGlyph(Btn("Mute"),s.Raw.Yes("mute")?"\uE74F":"\uE767");
+                var seek=Find<Slider>("Seek");
                 if(!dragging)
                 {
-                    Text("Time").Text=Files.Clock(s.Pos);
-                    Find<Slider>("Seek").Value=s.Duration>0 && s.Pos>=0?10000*s.Pos/s.Duration:0;
+                    SetText(Text("Time"),Files.Clock(s.Pos));
+                    seek.Value=s.Duration>0 && s.Pos>=0?10000*s.Pos/s.Duration:0;
                 }
-                Text("Duration").Text=s.Duration>0 ? Files.Clock(s.Duration) : "直播";
-                Find<Slider>("Seek").IsEnabled=s.Raw.Yes("seekable") && s.Duration>0;
-                Btn("Next").IsEnabled=Btn("Previous").IsEnabled=Player.Current.Network==null;
-                Btn("Playlist").Content=Player.Current.Network==null?"播放列表":"播放控制";
+                SetText(Text("Duration"),ClockTail(s,dragging?BehindSlider():s.Pos));
+                seek.IsEnabled=s.Raw.Yes("seekable") && s.Duration>0;
+                bool local=Player.Current.Network==null;
+                Btn("Next").IsEnabled=Btn("Previous").IsEnabled=local;
+                SetText(Text("PlayListLabel"),local?"播放列表":"播放控制");
                 if(!volumeBusy && !Find<Slider>("Volume").IsMouseCaptureWithin)
                 {
                     double volume=s.Raw.Num("volume",State.Volume);
                     Find<Slider>("Volume").Value=volume;
-                    Text("VolText").Text=Math.Round(volume).ToString();
+                    SetText(Text("VolText"),Math.Round(volume).ToString());
                 }
                 if(!Combo("Speed").IsDropDownOpen)PaintSpeed(s.Speed);
                 var src=s.Input;
+                string model=s.ModelOutput(p);
                 string source=src.Width+" × "+src.Height+"  "+src.Fps.ToString("0.##")+" fps";
                 double visible=src.DisplayW>0 && src.DisplayH>0 ? Math.Min(s.FrameW/src.DisplayW,s.FrameH/src.DisplayH) : 0;
                 string rate=Player.ActualFps>0 ? Player.ActualFps.ToString("0.0")+" fps" : s.Paused?"已暂停":"采样中";
-                string status="片源 "+source+"  →  显示 "+s.RenderSize+"  ·  "+s.ModelOutput(p);
-                Text("Live").Text=status; Text("Live").ToolTip=status;
-                Text("Fps").Text="渲染 "+rate+"    ·    掉帧 "+s.TotalDrops;
-                Text("Fps").ToolTip="新帧 GPU 渲染采样，不代表显示器扫描次数。掉帧包括解码与输出。";
+                string status="片源 "+source+"  →  显示 "+s.RenderSize+"  ·  "+model;
+                SetText(Text("Live"),status); SetTip(Text("Live"),status);
+                SetText(Text("Fps"),"渲染 "+rate+"    ·    掉帧 "+s.TotalDrops);
+                SetTip(Text("Fps"),"新帧 GPU 渲染采样，不代表显示器扫描次数。掉帧包括解码与输出。");
+                PaintChapter(s);
+                PaintBadges(s);
+                var info=Btn("PlayInfo");
+                if(statusOverlay!=("on".Equals(info.Tag))) Mark(info,statusOverlay);
                 if (El("Drawer").Visibility==Visibility.Visible)
                 {
-                    Text("Actual").Text=s.ModelOutput(p)+"\n"+(Player.Engine==Engine.Neural ? Player.Neural : p==null?"":p.Reason);
+                    SetText(Text("Actual"),model+"\n"+(Player.Engine==Engine.Neural ? Player.Neural : p==null?"":p.Reason));
                     string target=s.PolicyTarget(p);
 
                     var details="解码  "+source+(src.Hdr?" HDR":"")+
                         (src.Rotation!=0?"  "+src.Rotation+"°":"")+
                         (Math.Abs(src.Par-1)>.001?"  PAR "+src.Par.ToString("0.###"):"")+
-                        "\n适配目标  "+target+"\n模型实况  "+s.ModelOutput(p)+
+                        "\n适配目标  "+target+"\n模型实况  "+model+
                         "\n内核滤镜输出  "+s.Size+(s.Rate>0?"  "+s.Rate.ToString("0.##")+" fps*":"")+
                         "\n最终可见画面  "+s.RenderSize+(visible>0?"  "+visible.ToString("0.###")+"×":"")+
                         "\n显示  "+(Player.Screen==null?"待测":Player.Screen.Size+"  "+Player.Screen.Hz.ToString("0.##")+" Hz")+
@@ -596,7 +763,7 @@ namespace Aurora
                         "\n渲染  "+rate+"   ·   GPU "+s.GpuMs.ToString("0.00")+" ms"+
                         "\n掉帧  输出 "+s.Drops+"   ·   解码 "+s.DecDrops+
                         (s.Rate>0?"\n* 滤镜帧率为内核估计值":"");
-                    Text("Details").Text=details;
+                    SetText(Text("Details"),details);
                     UpdateTracks(s);
                 }
             }

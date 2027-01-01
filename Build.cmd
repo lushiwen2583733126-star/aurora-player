@@ -12,7 +12,11 @@ if not exist "%bin%\licenses" mkdir "%bin%\licenses"
 if not exist "%bin%\docs" mkdir "%bin%\docs"
 set "refs=/r:System.Web.Extensions.dll /r:System.Net.Http.dll /r:System.IO.Compression.dll /r:System.Xaml.dll /r:System.Management.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll"
 set "wpf=/r:"%fx%\WPF\PresentationCore.dll" /r:"%fx%\WPF\PresentationFramework.dll" /r:"%fx%\WPF\WindowsBase.dll""
-set "common=/nologo /codepage:65001 /langversion:5 /warn:4 /warnaserror+ /optimize+ /platform:x64 /win32manifest:src\app.manifest /resource:src\Main.xaml,Aurora.Main.xaml"
+set "ui=/resource:src\Main.xaml,Aurora.Main.xaml /resource:src\Theme.xaml,Aurora.Theme.xaml"
+set "ui=%ui% /resource:src\ui\Home.xaml,Aurora.Home.xaml /resource:src\ui\Library.xaml,Aurora.Library.xaml"
+set "ui=%ui% /resource:src\ui\Player.xaml,Aurora.Player.xaml /resource:src\ui\Settings.xaml,Aurora.Settings.xaml"
+set "ui=%ui% /resource:src\ui\Dialogs.xaml,Aurora.Dialogs.xaml /resource:src\ui\Look.xaml,Aurora.Look.xaml"
+set "common=/nologo /codepage:65001 /langversion:5 /warn:4 /warnaserror+ /optimize+ /platform:x64 /win32manifest:src\app.manifest %ui%"
 "%fx%\csc.exe" %common% %refs% %wpf% /target:winexe /main:Aurora.Program /win32icon:assets\Aurora.ico /out:"%bin%\Aurora.exe" src\*.cs || exit /b 1
 copy /y "src\Aurora.exe.config" "%bin%\" >nul || exit /b 1
 for %%i in (assets\*.jpg assets\*.ico assets\*.lua assets\*.vpy) do copy /y "%%i" "%bin%\assets\" >nul || exit /b 1

@@ -1,11 +1,11 @@
-# Aurora Player 组件与许可
+# Aurora 0.5.2 组件与许可
 
 本版新代码及原创图标、壁纸按 GPL-3.0-or-later 提供，见 LICENSE。此前 0.2 的 MIT 代码仍按 legacy/0.2/LICENSE 授权。公开仓库 https://github.com/lushiwen2583733126-star/aurora-player 。发布二进制时请一并提供同版本完整源码、构建脚本及本文件。公开包不捆绑 mpv、FFmpeg、Python、NVIDIA SDK 或 ReShade。
 
 ## 随包明文着色器
 
 - [ArtCNN](https://github.com/Artoriuz/ArtCNN/tree/0837e5326e710f49e2ab0a8d995da0708047442e/GLSL) C4F32、C4F32_DS、C4F32_DN、C4F16 和 [CfL](https://github.com/Artoriuz/glsl-chroma-from-luma-prediction/tree/066dff964b83aa34e893de25d590874bf8c8e94f) 为 MIT。保留文件头及 licenses/art-LICENSE、cfl-LICENSE。
-- [igv FSRCNNX 1.1](https://github.com/igv/FSRCNN-TensorFlow/releases/tag/1.1) 与 [SSimDownscaler](https://gist.github.com/igv/36508af3ffc84410fe39761d6969be10/38992bce7f9ff844f800820df0908692b65bb74a) 为 LGPL-3.0-or-later。明文源码在 assets/shaders，可修改替换，许可全文见 licenses/COPYING.LGPLv3、COPYING.GPLv3。本版将 FSRCNNX 的两轴启用门槛从上游 1.3 调至 1.2，文件首行标出改动，保留网络系数和原许可。
+- [igv FSRCNNX 1.1](https://github.com/igv/FSRCNN-TensorFlow/releases/tag/1.1) 与 [SSimDownscaler](https://gist.github.com/igv/36508af3ffc84410fe39761d6969be10/38992bce7f9ff844f800820df0908692b65bb74a) 为 LGPL-3.0-or-later。明文源码在 assets/shaders，可修改替换，许可全文见 licenses/COPYING.LGPLv3、COPYING.GPLv3。0.5.2 另含本机 mpv.lite 的 FSRCNNX_x2_8_0_4_1.glsl，保留其 1.2 倍门槛和许可。原有 FSRCNNX 16 的两轴启用门槛从上游 1.3 调至 1.2，文件首行标出改动，保留网络系数和原许可。
 - Detail.glsl、observe.lua、motion.vpy 为 Aurora 自有实现。所有着色器以随附源码为准。
 
 ## 用户确认后由上游获取的独立程序

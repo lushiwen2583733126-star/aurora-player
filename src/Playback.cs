@@ -268,7 +268,7 @@ namespace Aurora
                         if(!neuralFull){screen.Width=Math.Min(1920,screen.Width);screen.Height=Math.Min(1080,screen.Height);}
                         neuralPercent=NeuralPolicy.Budget(Last.Input,screen,wanted);
                     }
-                    else neuralPercent=100;
+                    else neuralPercent=NeuralPolicy.LoadLimit(wanted);
                 }
                 if (api == null)
                 {
@@ -321,7 +321,7 @@ namespace Aurora
                             state.BufferMode!=2 && film.Network==null && wanted.Motion==0 &&
                             (engine==Engine.Neural || engine==Engine.Aurora && candidate=="vulkan" && info.RtxCandidate),
                             state.BufferMode==1 && film.Network==null && wanted.Motion==0 && engine==Engine.Aurora &&
-                            candidate=="vulkan" && info.RtxCandidate);
+                            candidate=="vulkan" && info.RtxCandidate,wanted);
                         var picture=await newSession.Picture(start, engine==Engine.Neural ? 26 : 14);
                         if (film.Network!=null)
                         {
@@ -356,6 +356,19 @@ namespace Aurora
                 if(engine==Engine.Neural && (!NeuralPolicy.Safe(ready.Input) || surface().Hdr))
                     throw new IOException("此片源或输出不适合神经增强");
                 if (same && Math.Abs(ready.Pos-snap.Position)>.45) throw new IOException("定位校验未通过");
+                // First presentation initializes the neural runtime. Keep the media clock
+                // paused while the model compiles and the feed receives its warm-up frames.
+                if(engine==Engine.Neural && newSession.Reconstruction!=null && !snap.Pause)
+                {
+                    var targetScreen=surface();
+                    ready.Fit(targetScreen);
+                    var first=EnhancementPolicy.Decide(ready.Input,targetScreen,wanted,
+                        info.Capabilities(engine,targetScreen),keepLimits?limits:new Limits());
+                    if(first.NeuralScale && File.Exists(Path.Combine(Files.Shaders,first.NeuralShader)))
+                        await Renderer.Apply(newSession,first);
+                    if(wanted.NeuralLoad==1 && ready.Duration>0 && ready.Duration<=30)
+                        await newSession.Set("framedrop","no");
+                }
                 if (!snap.Pause) await newSession.Set("pause",false);
                 if (disposed) throw new OperationCanceledException();
                 var toClose=Session;
@@ -506,7 +519,7 @@ namespace Aurora
                 if (m.Engine==Engine.Neural && now>checkAfter)
                 {
                     var nr=m.Reconstruction;
-                    if(nr!=null){nr.Poll(); Neural=nr.State;s.NeuralVerified=nr.Verified;}
+                    if(nr!=null){nr.Poll(); Neural=nr.StyleName+" · "+nr.State;s.NeuralVerified=nr.Verified;}
                     else Neural="未取得神经渲染证据";
                     checkAfter=now+2;
                 }
@@ -568,8 +581,10 @@ namespace Aurora
                         Pending=plan.Shader ? "正在编译 " + plan.Name + "，初次可能需要数秒…" :
                             plan.Route==Route.Motion ? "正在启动补帧模块…" : "正在适配画面…";
                         if (plan.Enhanced) message(Pending);
-                        bool firstPlain=Applied==null && !plan.Enhanced && !s.Raw.Seq("vf").Any() && !s.Raw.Seq("glsl-shaders").Any();
-                        if (!firstPlain) await Renderer.Apply(m,plan);
+                        bool firstPlain=Applied==null && !plan.NeuralScale && !plan.Enhanced && !s.Raw.Seq("vf").Any() && !s.Raw.Seq("glsl-shaders").Any();
+                        bool preloaded=Applied==null && plan.NeuralScale && s.Raw.Seq("glsl-shaders").Count()==1 &&
+                            Files.Same(s.Raw.Seq("glsl-shaders").First() as string,Path.Combine(Files.Shaders,plan.NeuralShader));
+                        if (!firstPlain && !preloaded) await Renderer.Apply(m,plan);
                         Applied=plan; appliedAt=clock.Elapsed.TotalSeconds; runningSince=0;
                         guard.Reset(appliedAt); meter.Reset();
                     }
@@ -578,7 +593,8 @@ namespace Aurora
                     {
                         if (applyFailure!=null)
                         {
-                            Fail(plan,"增强启动失败 · "+Files.Brief(applyFailure));
+                            if(plan.NeuralScale){limits.Light=true;message("超分加载失败，保留 DLSS 5 · "+Files.Brief(applyFailure));}
+                            else Fail(plan,"增强启动失败 · "+Files.Brief(applyFailure));
                             if (m.Alive) await Renderer.Clear(m);
                         }
                     }
@@ -589,6 +605,10 @@ namespace Aurora
                 if (!plan.Enhanced && !limits.CanRecover && !pacing.Comparing && plan.Route!=Route.Neural) return;
                 double active=runningSince==0 ? 0 : now-runningSince;
                 bool missingMotion=plan.Route==Route.Motion && s.Filter("AuroraVfg")==null;
+                if(plan.NeuralScale && foreground && !s.Interrupted && active>4 && now-appliedAt>4 && !s.NeuralScaleActive(plan))
+                {
+                    limits.Light=true;message("未核验到超分，保留 DLSS 5");return;
+                }
                 if (plan.Enhanced && foreground && !s.Interrupted &&
                     VerificationDue(plan,missingMotion,now-appliedAt,active) && !s.Verified(plan))
                 {
@@ -631,7 +651,10 @@ namespace Aurora
                     limits.Recover(); guard.Reset(now); proposed=null; message(limits.Reason);
                 }
                 if(fault!=Fault.None && plan.Route==Route.Neural && s.Raw.Yes("seekable") && now-neuralStart>9)
-                {await LeaveNeural("独立渲染持续掉帧");return;}
+                {
+                    if(plan.NeuralScale){limits.Light=true;message("持续掉帧，先关闭超分，保留 DLSS 5");guard.Reset(now);return;}
+                    await LeaveNeural("独立渲染持续掉帧");return;
+                }
                 if (fault!=Fault.None && plan.Enhanced)
                 {
                     bool presentation=fault==Fault.Overload && preferences.QualityFirst &&

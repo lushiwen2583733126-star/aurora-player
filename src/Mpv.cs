@@ -103,7 +103,7 @@ namespace Aurora
         }
 
         public async Task Start(string file, IntPtr host, double position, double speed, double volume, bool mute,
-                                IEnumerable<string> extras = null, NetworkMedia network = null,int neuralPercent=0,bool compact=false,bool nvdec=false)
+                                IEnumerable<string> extras = null, NetworkMedia network = null,int neuralPercent=0,bool compact=false,bool nvdec=false,Preferences tuning=null)
         {
             Directory.CreateDirectory(Files.Cache);
             Directory.CreateDirectory(Files.Config);
@@ -115,7 +115,7 @@ namespace Aurora
             }
             else if (!Path.IsPathRooted(file) || !File.Exists(file)) throw new FileNotFoundException("找不到本地影片");
             bool external = Engine == Engine.Neural;
-            if(external && neuralPercent>0)Reconstruction=new NeuralRun(neuralPercent);
+            if(external && neuralPercent>0)Reconstruction=new NeuralRun(neuralPercent,tuning);
             Detached = !Probe && host == IntPtr.Zero;
             var args = new List<string> {
                 "--no-config", "--player-operation-mode=cplayer", "--config-dir=" + Files.Config, "--load-scripts=no", "--no-ytdl",
@@ -305,11 +305,11 @@ namespace Aurora
                 "osc-windowcontrols=no", "osc-vidscale=yes", "osc-timetotal=yes",
                 "osc-deadzonesize=0.91", "osc-hidetimeout=1650", "osc-fadeduration=120",
                 "osc-seekbarkeyframes=no", "osc-seekbarstyle=knob", "osc-seekbarhandlesize=0.85",
-                "osc-background_color=#07121E", "osc-boxalpha=64", "osc-timecode_color=#C9F3E7",
-                "osc-icon_style=fluent", "osc-title_color=#EEF4FB", "osc-buttons_color=#EEF4FB",
-                "osc-small_buttonsL_color=#C3D0E0", "osc-small_buttonsR_color=#C3D0E0",
-                "osc-time_pos_color=#FFFFFF", "osc-time_pos_outline_color=#07121E",
-                "osc-held_element_color=#80EDCE", "osc-chapter_fmt=章节 · %s",
+                "osc-background_color=#111214", "osc-boxalpha=64", "osc-timecode_color="+Palette.OscAccent,
+                "osc-icon_style=fluent", "osc-title_color=#EEEFF2", "osc-buttons_color=#EEEFF2",
+                "osc-small_buttonsL_color=#C4C7CE", "osc-small_buttonsR_color=#C4C7CE",
+                "osc-time_pos_color=#FFFFFF", "osc-time_pos_outline_color=#111214",
+                "osc-held_element_color="+Palette.OscAccent, "osc-chapter_fmt=章节 · %s",
                 "osc-dynamic_margins=yes", "osc-sub_margins=yes", "osc-boxvideo=no",
                 "osc-fullscreen_mbtn_left_command=script-message aurora-full",
                 "osc-fullscreen_mbtn_right_command=script-message aurora-full",
@@ -324,10 +324,11 @@ namespace Aurora
                 "osc-sub_track_mbtn_right_command=script-message aurora-sub",
                 "osc-volume_mbtn_right_command=script-message aurora-volume",
                 // Selection menus (playlist, tracks, chapters) drawn by mpv's console.
-                "console-focused_back_color=#80EDCE", "console-focused_color=#07121E",
-                "console-match_color=#80EDCE", "console-background_alpha=48",
+                "console-focused_back_color="+Palette.OscAccent,
+                "console-focused_color="+(Palette.Luminance(Palette.Hex(Palette.OscAccent))>.5?"#111318":"#FFFFFF"),
+                "console-match_color="+Palette.OscAccent, "console-background_alpha=48",
                 "console-corner_radius=12", "console-padding=14",
-                "console-menu_outline_size=1", "console-menu_outline_color=#2A3B52"
+                "console-menu_outline_size=1", "console-menu_outline_color=#2C2E34"
             });
         }
         internal async Task Pointer(int x,int y,string command,string key)

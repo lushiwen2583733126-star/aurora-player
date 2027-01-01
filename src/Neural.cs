@@ -56,13 +56,25 @@ namespace Aurora
             return (p.Scene==Scene.Film || p.Scene==Scene.Auto && s.Kind==PictureKind.Natural) &&
                 s.EffectiveFps<=30.1 && s.Pixels<=1920L*1080 && EnhancementPolicy.Factor(s,d,p,limits)>=1.3;
         }
+        public static int LoadLimit(Preferences p)
+        {
+            return p.NeuralLoad==1?100:p.NeuralLoad==2?50:75;
+        }
         public static int Budget(Source s,Surface d,Preferences p)
         {
             double width=Math.Max(1,d.Width),height=Math.Max(1,d.Height);
             double factor=Math.Sqrt(2560.0*1440*24/(width*height*Math.Max(24,s.EffectiveFps)));
             if(p.Ceiling>0)factor=Math.Min(factor,p.Ceiling/Math.Min(width,height));
             if(p.Manual>0)factor=Math.Min(factor,p.Manual*Math.Max(s.DisplayW/width,s.DisplayH/height));
-            return Math.Min(100,Math.Max(1,(int)Math.Round(100*factor)));
+            // Balanced keeps at least the decoded dimensions when the existing safety cap allows it.
+            int limit=LoadLimit(p);
+            if(p.NeuralLoad==0)
+            {
+                // Keep the balanced working surface near 1080p on UHD displays.
+                limit=Math.Min(limit,Math.Max(50,(int)Math.Round(108000/Math.Min(width,height))));
+                limit=Math.Max(limit,Math.Min(100,(int)Math.Ceiling(100*Math.Max(s.DisplayW/width,s.DisplayH/height))));
+            }
+            return Math.Min(limit,Math.Max(1,(int)Math.Round(100*factor)));
         }
     }
 
@@ -233,7 +245,15 @@ namespace Aurora
         readonly Func<double> time;
         NeuralConfig observed;
         double pendingSince;
-        string before,written;
+        string before,written,iniBefore,iniWritten;
+        public readonly string StyleName;
+        readonly Preferences selected;
+        public bool SameLook(Preferences next)
+        {
+            return selected!=null && next!=null && selected.NeuralStyle==next.NeuralStyle &&
+                selected.NeuralLoad==next.NeuralLoad &&
+                (selected.NeuralStyle!=4 || System.Linq.Enumerable.SequenceEqual(selected.NeuralValues,next.NeuralValues));
+        }
         public readonly int Percent;
         public bool Verified {get;private set;}
         public bool Disabled {get{return observed.Value==NeuralSetting.Off;}}
@@ -248,9 +268,9 @@ namespace Aurora
             if(!confirmed)return line.Contains("feature 18 created")?"已建 Feature 18，等待求值":null;
             return "Feature 18 已求值 · "+m.Groups[2].Value+" · 记录 "+m.Groups[1].Value+" 帧";
         }
-        public NeuralRun(int percent):this(percent,PrivateImport.Dlss,null){}
+        public NeuralRun(int percent,Preferences p):this(percent,PrivateImport.Dlss,null,p){}
         // The explicit directory/clock are a test seam; production always uses the imported copy.
-        internal NeuralRun(int percent,string directory,Func<double> now)
+        internal NeuralRun(int percent,string directory,Func<double> now,Preferences tuning=null)
         {
             if(active)throw new IOException("请先切回标准内核，再更换独立会话");
             if(percent<50 || percent>100)throw new IOException("工作尺寸超出神经增强预算");
@@ -263,11 +283,16 @@ namespace Aurora
             string old=File.ReadAllText(ini);
             string safe=Regex.Replace(old,@"(?m)^PresetPath=[^\r\n]*",@"PresetPath=.\ReShadePreset.ini");
             safe=Regex.Replace(safe,@"(?m)^IntermediateCachePath=[^\r\n]*",@"IntermediateCachePath=.\cache");
-            if(old!=safe)Files.Write(ini,safe,true);
+            selected=tuning==null?null:tuning.Copy();
+            StyleName=NeuralStyles.Names[tuning==null?0:tuning.NeuralStyle];
+            iniBefore=safe;
+            iniWritten=NeuralStyles.Apply(safe,tuning);
             before=File.ReadAllText(config);
             if(!Regex.IsMatch(before,@"(?m)^work_resolution=\d+ *\r?$"))throw new IOException("扩展工作比例字段缺失");
             written=Regex.Replace(before,@"(?m)^work_resolution=\d+ *","work_resolution="+Percent);
-            if(before!=written)Files.Write(config,written,true);
+            NeuralStyles.WriteManaged(ini,old,iniWritten);
+            try {NeuralStyles.WriteManaged(config,before,written);}
+            catch {Restore(ini,iniBefore,iniWritten);throw;}
             observed=NeuralConfig.Read(ini);
             // This runs before Process.Start. Old complete or partial lines are excluded.
             log.Boundary(observed.Value==NeuralSetting.On);
@@ -308,11 +333,22 @@ namespace Aurora
             // This is the latest successful log observation, not real-time proof
             // for every frame or unobserved in-memory toggles between samples.
         }
-        public void Dispose()
+        static void Restore(string path,string original,string applied)
         {
-            try{if(before!=written && File.Exists(config) && File.ReadAllText(config)==written) Files.Write(config,before);}
+            try
+            {
+                if(original==applied || !File.Exists(path))return;
+                string current=File.ReadAllText(path);
+                string restore=path.EndsWith(".ini")?NeuralStyles.Revert(original,applied,current):
+                    current==applied?original:current;
+                if(restore!=current && File.ReadAllText(path)==current)Files.Write(path,restore);
+            }
             catch(IOException){System.Diagnostics.Trace.TraceWarning("Unable to restore managed feed configuration");}
             catch(UnauthorizedAccessException){System.Diagnostics.Trace.TraceWarning("Managed configuration is read-only");}
+        }
+        public void Dispose()
+        {
+            try{Restore(config,before,written);Restore(ini,iniBefore,iniWritten);}
             finally{active=false;}
         }
     }

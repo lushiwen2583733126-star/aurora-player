@@ -1,0 +1,37 @@
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Width="524" SizeToContent="Height" ResizeMode="NoResize" WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource Bg.Canvas}" Foreground="{DynamicResource Ink.1}"
+        FontFamily="Microsoft YaHei UI" FontSize="14" ShowInTaskbar="False">
+  <DockPanel Margin="24,20,24,22">
+    <DockPanel DockPanel.Dock="Bottom" Margin="0,18,0,0">
+      <Button x:Name="AcceptLook" DockPanel.Dock="Right" IsDefault="True" Style="{DynamicResource Primary}" MinWidth="108"/>
+      <Button DockPanel.Dock="Right" IsCancel="True" Content="取消" Margin="0,0,10,0"/>
+      <TextBlock x:Name="LookScope" Style="{DynamicResource Caption}"/>
+    </DockPanel>
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+      <StackPanel>
+        <TextBlock x:Name="LookTitle" Style="{DynamicResource Title}"/>
+        <TextBlock Text="二次元 3D 建模与真人视频" Style="{DynamicResource Small}" Margin="0,4,0,16"/>
+        <ComboBox x:Name="LookEngine" AutomationProperties.Name="猫抓播放方式" Margin="0,0,0,12">
+          <ComboBoxItem Content="跟随默认画质"/>
+          <ComboBoxItem Content="常规内核 · 不启用 DLSS 5"/>
+          <ComboBoxItem Content="DLSS 5 + 超分 · 独立窗口"/>
+        </ComboBox>
+        <Border x:Name="LookControls" CornerRadius="14" Padding="16,14" Background="{DynamicResource Bg.Raised}">
+          <StackPanel>
+            <TextBlock Text="DLSS 5 风格" Style="{DynamicResource Subtitle}"/>
+            <UniformGrid x:Name="LookStyle" Rows="1" Columns="5" Margin="-6,10,-6,8"/>
+            <TextBlock x:Name="LookDescription" Style="{DynamicResource Small}"/>
+            <StackPanel x:Name="LookSliders" Margin="0,10,0,0"/>
+            <Border Style="{DynamicResource Rule}" Margin="0,16"/>
+            <TextBlock Text="性能" Style="{DynamicResource Subtitle}"/>
+            <ComboBox x:Name="LookLoad" Margin="0,10,0,6" AutomationProperties.Name="工作分辨率"/>
+            <TextBlock x:Name="LoadDescription" Style="{DynamicResource Small}"/>
+          </StackPanel>
+        </Border>
+        <TextBlock x:Name="LookHelp" Style="{DynamicResource Small}" Margin="0,12,0,0"/>
+      </StackPanel>
+    </ScrollViewer>
+  </DockPanel>
+</Window>

@@ -35,14 +35,27 @@ namespace Aurora
         }
         public static double Num(this Map map, string key, double fallback = 0)
         {
+            object raw=map.Value(key);
+            if(raw==null)return fallback;
+            if(raw is int)return (int)raw;
+            if(raw is long)return (long)raw;
+            if(raw is decimal)return (double)(decimal)raw;
+            if(raw is double)
+            {
+                double n=(double)raw;
+                return Double.IsNaN(n) || Double.IsInfinity(n)?fallback:n;
+            }
             double result;
-            return Double.TryParse(map.Str(key), NumberStyles.Float, Invariant, out result)
+            return Double.TryParse(Convert.ToString(raw,Invariant), NumberStyles.Float, Invariant, out result)
                 && !Double.IsNaN(result) && !Double.IsInfinity(result) ? result : fallback;
         }
         public static int Int(this Map map, string key, int fallback = 0) { return (int)map.Num(key, fallback); }
         public static bool Yes(this Map map, string key)
         {
-            string v = map.Str(key);
+            object raw=map.Value(key);
+            if(raw==null)return false;
+            if(raw is bool)return (bool)raw;
+            string v=Convert.ToString(raw,Invariant);
             return v == "yes" || v == "1" || String.Equals(v, "true", StringComparison.OrdinalIgnoreCase);
         }
         public static string Format(double n) { return n.ToString("0.######", Invariant); }
@@ -215,6 +228,16 @@ namespace Aurora
         public double WindowW { get; set; }
         public double WindowH { get; set; }
         public bool Maximized { get; set; }
+        // Interface only; 0.5.1 ignores these fields. Theme: dark | light | system.
+        // Accent: a Palette preset id or #RRGGBB. Folders: imported library roots.
+        // WallView: library card shape, 0 still (16:9) or 1 poster (2:3).
+        // Remaining: the player shows time left instead of the duration.
+        public string Theme { get; set; }
+        public string Accent { get; set; }
+        public List<string> Folders { get; set; }
+        public int WallView { get; set; }
+        public bool Remaining { get; set; }
+        public bool ReduceMotion { get; set; }
 
         public Library()
         {
@@ -222,9 +245,11 @@ namespace Aurora
             Defaults = new Preferences();
             DirectoryScenes=new Dictionary<string,Scene>();
             Walls = new List<string>();
+            Folders = new List<string>();
             Volume = 60; Speed = 1;
             WindowW = 1190; WindowH = 770;
             AutoNext = true;
+            Theme = "dark"; Accent = "aurora";
         }
         public Film Find(string path)
         {
@@ -280,6 +305,12 @@ namespace Aurora
                     state.Volume = Math.Min(100, Math.Max(0, state.Volume));
                     if (state.Speed < .25 || state.Speed > 3) state.Speed = 1;
                     if (!Enum.IsDefined(typeof(Engine), state.Engine)) state.Engine = Engine.Aurora;
+                    state.Theme = Palette.NormalizeTheme(state.Theme);
+                    state.Accent = Palette.Normalize(state.Accent);
+                    state.Folders = (state.Folders ?? new List<string>())
+                        .Where(x => !String.IsNullOrWhiteSpace(x) && Path.IsPathRooted(x) && x.IndexOf("://", StringComparison.Ordinal) < 0)
+                        .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+                    if (state.WallView < 0 || state.WallView > 1) state.WallView = 0;
                     if (candidate != file) note = "配置损坏，已从上一次备份恢复";
                     return state;
                 }
